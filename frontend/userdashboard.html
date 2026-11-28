@@ -1121,6 +1121,12 @@
                 padding: 20px 16px;
             }
 
+            .sidebar {
+                top: var(--mobile-header-bottom, 220px);
+                height: calc(100vh - var(--mobile-header-bottom, 220px));
+                padding: 24px 20px 20px;
+            }
+
             .header-top-row {
                 padding: 0 16px;
             }
@@ -2545,6 +2551,19 @@
 
 
         // ===== 8. SIDEBAR =====
+        function syncMobileSidebarPosition() {
+            const sidebar = document.getElementById('sidebar');
+            const header = document.querySelector('.top-nav');
+            if (!sidebar || !header) return;
+
+            if (sidebar.classList.contains('active') && window.matchMedia('(max-width: 992px)').matches) {
+                const headerBottom = Math.max(0, header.getBoundingClientRect().bottom);
+                sidebar.style.setProperty('--mobile-header-bottom', `${headerBottom}px`);
+            } else {
+                sidebar.style.removeProperty('--mobile-header-bottom');
+            }
+        }
+
         function toggleSidebar(forceOpen) {
             const sidebar = document.getElementById('sidebar');
             const menuButton = document.getElementById('sidebarToggle');
@@ -2553,10 +2572,13 @@
                 : !sidebar.classList.contains('active');
             const header = document.querySelector('.top-nav');
             sidebar.classList.toggle('active', isOpen);
+            syncMobileSidebarPosition();
             menuButton.setAttribute('aria-expanded', String(isOpen));
             menuButton.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
             if (header) header.classList.toggle('sidebar-menu-open', isOpen);
         }
+
+        window.addEventListener('resize', syncMobileSidebarPosition);
 
         document.addEventListener('click', (event) => {
             const sidebar = document.getElementById('sidebar');
