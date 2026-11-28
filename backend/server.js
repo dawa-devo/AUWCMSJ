@@ -111,6 +111,13 @@ const REGISTRATION_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_RESOURCE_FILE_SIZE = 25 * 1024 * 1024;
 const DEFAULT_CONTACT_EMAIL = 'auwcmsj@gmail.com';
 const DEFAULT_CONTACT_PHONE = '+251712363603';
+const DEFAULT_ABOUT_CONTENT = {
+    history: 'AUWCMSJ has served the Muslim community at Wollega University since 2015, fostering faith, learning, and fellowship.',
+    mission: 'Our mission is to nurture students through Islamic values, academic excellence, and a supportive community.',
+    services: 'AUWCMSJ supports students through religious learning, community activities, guidance, and opportunities to serve.',
+    rules: 'Members are expected to uphold Islamic ethics, respect one another, care for the community, and follow Jemae guidance.'
+};
+const ABOUT_CONTENT_KEYS = Object.keys(DEFAULT_ABOUT_CONTENT);
 const ALLOWED_ROLES = ['student', 'admin', 'teacher'];
 const ALLOWED_STATUS = ['pending', 'active', 'blocked'];
 const RESOURCE_FILE_TYPES = new Map([
@@ -904,6 +911,61 @@ app.get('/api/settings/contact', async (req, res) => {
     } catch (err) {
         console.error('Public contact settings load error:', err);
         res.status(500).json({ message: 'Contact information could not be loaded.' });
+    }
+});
+
+app.get('/api/about', async (req, res) => {
+    try {
+        const settings = await SiteSetting.findMany({
+            where: { key: { in: ABOUT_CONTENT_KEYS.map((key) => `about_${key}`) } }
+        });
+        const savedValues = new Map(settings.map((setting) => [setting.key, setting.value]));
+        const about = Object.fromEntries(ABOUT_CONTENT_KEYS.map((key) => {
+            const value = savedValues.get(`about_${key}`);
+            return [key, typeof value === 'string' && value.trim() ? value : DEFAULT_ABOUT_CONTENT[key]];
+        }));
+        res.json(about);
+    } catch (err) {
+        console.error('Public About content load error:', err);
+        res.status(500).json({ message: 'About content could not be loaded.' });
+    }
+});
+
+app.put('/api/admin/about', authenticate, requireAdmin, async (req, res) => {
+    try {
+        const entries = Object.entries(req.body || {});
+        if (entries.length === 0 || entries.some(([key]) => !ABOUT_CONTENT_KEYS.includes(key))) {
+            return res.status(400).json({ message: 'Provide one or more valid About sections to save.' });
+        }
+
+        const updates = [];
+        for (const [key, value] of entries) {
+            if (typeof value !== 'string') {
+                return res.status(400).json({ message: `The ${key} content must be text.` });
+            }
+            if (value.length > 20000) {
+                return res.status(400).json({ message: `The ${key} content must be 20,000 characters or fewer.` });
+            }
+            updates.push(SiteSetting.upsert({
+                where: { key: `about_${key}` },
+                update: { value },
+                create: { key: `about_${key}`, value }
+            }));
+        }
+
+        await prisma.$transaction(updates);
+        const settings = await SiteSetting.findMany({
+            where: { key: { in: ABOUT_CONTENT_KEYS.map((key) => `about_${key}`) } }
+        });
+        const savedValues = new Map(settings.map((setting) => [setting.key, setting.value]));
+        const about = Object.fromEntries(ABOUT_CONTENT_KEYS.map((key) => {
+            const value = savedValues.get(`about_${key}`);
+            return [key, typeof value === 'string' && value.trim() ? value : DEFAULT_ABOUT_CONTENT[key]];
+        }));
+        res.json({ message: 'About content saved successfully.', about });
+    } catch (err) {
+        console.error('Admin About content update error:', err);
+        res.status(500).json({ message: 'About content could not be saved.' });
     }
 });
 

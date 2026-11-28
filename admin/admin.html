@@ -1528,6 +1528,36 @@
                 </div>
 
                 <div class="settings-card">
+                    <h3>About AUWCMSJ / Jemae Content</h3>
+                    <p>Edit the information shown when users open each About card.</p>
+                    <div>
+                        <label for="aboutHistory">History</label>
+                        <textarea id="aboutHistory" rows="5" maxlength="20000"
+                            placeholder="Share the history of AUWCMSJ / Jemae"></textarea>
+                    </div>
+                    <div>
+                        <label for="aboutMission">Mission</label>
+                        <textarea id="aboutMission" rows="5" maxlength="20000"
+                            placeholder="Describe the mission"></textarea>
+                    </div>
+                    <div>
+                        <label for="aboutServices">Services</label>
+                        <textarea id="aboutServices" rows="5" maxlength="20000"
+                            placeholder="Describe the services offered"></textarea>
+                    </div>
+                    <div>
+                        <label for="aboutRules">Rules</label>
+                        <textarea id="aboutRules" rows="5" maxlength="20000"
+                            placeholder="Describe the Jemae rules"></textarea>
+                    </div>
+                    <div class="settings-status" id="settingsAboutStatus" role="status" aria-live="polite"></div>
+                    <div class="settings-actions">
+                        <button id="saveAboutContentButton" class="btn btn-primary" type="button"
+                            onclick="saveAboutContent()">Save About Content</button>
+                    </div>
+                </div>
+
+                <div class="settings-card">
                     <h3>Security Settings</h3>
                     <div class="toggle-row">
                         <span>Change Password</span>
@@ -1764,6 +1794,7 @@
                 loadAdminSettings();
             }
             loadContactSettings();
+            loadAboutContent();
         }
 
         function togglePasswordVisibility(inputId) {
@@ -1949,6 +1980,62 @@
                 phoneInput.value = data.phone || '+251712363603';
             } catch (err) {
                 setSettingsStatus('settingsContactStatus', err.message || 'Contact information could not be loaded.', 'error');
+            }
+        }
+
+        async function loadAboutContent() {
+            try {
+                const res = await fetchWithApiFallback('/api/about', { timeoutMs: 20000 });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'About content could not be loaded.');
+
+                ['history', 'mission', 'services', 'rules'].forEach((section) => {
+                    const input = document.getElementById(`about${section.charAt(0).toUpperCase()}${section.slice(1)}`);
+                    if (input) input.value = typeof data[section] === 'string' ? data[section] : '';
+                });
+            } catch (err) {
+                setSettingsStatus('settingsAboutStatus', err.message || 'About content could not be loaded.', 'error');
+            }
+        }
+
+        async function saveAboutContent() {
+            const button = document.getElementById('saveAboutContentButton');
+            const about = {};
+            ['history', 'mission', 'services', 'rules'].forEach((section) => {
+                const input = document.getElementById(`about${section.charAt(0).toUpperCase()}${section.slice(1)}`);
+                about[section] = input.value;
+            });
+
+            button.disabled = true;
+            button.textContent = 'Saving...';
+            try {
+                const res = await fetchWithApiFallback('/api/admin/about', {
+                    method: 'PUT',
+                    timeoutMs: 20000,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(about)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'About content could not be saved.');
+
+                ['history', 'mission', 'services', 'rules'].forEach((section) => {
+                    const input = document.getElementById(`about${section.charAt(0).toUpperCase()}${section.slice(1)}`);
+                    if (input && typeof data.about?.[section] === 'string') input.value = data.about[section];
+                });
+                try {
+                    localStorage.setItem('dashboard-cache:about-content', JSON.stringify({
+                        savedAt: Date.now(),
+                        data: data.about
+                    }));
+                } catch (error) {
+                    console.warn('About content cache could not be updated:', error);
+                }
+                setSettingsStatus('settingsAboutStatus', data.message || 'About content saved successfully.', 'success');
+            } catch (err) {
+                setSettingsStatus('settingsAboutStatus', err.message || 'About content could not be saved.', 'error');
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Save About Content';
             }
         }
 

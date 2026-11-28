@@ -358,6 +358,51 @@
             gap: 25px;
         }
 
+        .about-topic-card.active {
+            border-color: var(--primary);
+            box-shadow: 0 12px 30px rgba(27, 94, 32, 0.18);
+        }
+
+        .about-topic-card.active::before {
+            transform: scaleX(1);
+        }
+
+        .about-content-panel {
+            margin-top: 24px;
+            padding: 24px;
+            border-radius: 16px;
+            background: #fff;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+        }
+
+        .about-content-heading {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+            color: #1b5e20;
+        }
+
+        .about-content-heading i {
+            font-size: 1.5rem;
+        }
+
+        .about-content-heading h2,
+        .about-content-heading p {
+            margin: 0;
+        }
+
+        .about-content-heading p {
+            margin-top: 4px;
+            color: #64748b;
+        }
+
+        #aboutContentText {
+            line-height: 1.75;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
         .card {
             background: hsl(207, 15%, 88%);
             padding: 25px;
@@ -1509,22 +1554,36 @@
                 <h1>About AUWCMSJ</h1>
             </div>
             <div class="grid-cards">
-                <div class="card"><i class="fas fa-history"></i>
+                <div class="card about-topic-card" data-about-topic="history" role="button" tabindex="0"
+                    aria-controls="aboutContentPanel" aria-expanded="false"><i class="fas fa-history"></i>
                     <h3>History</h3>
                     <p>Serving since 2015</p>
                 </div>
-                <div class="card"><i class="fas fa-bullseye"></i>
+                <div class="card about-topic-card" data-about-topic="mission" role="button" tabindex="0"
+                    aria-controls="aboutContentPanel" aria-expanded="false"><i class="fas fa-bullseye"></i>
                     <h3>Mission</h3>
                     <p>Excellence & Faith</p>
                 </div>
-                <div class="card"><i class="fas fa-hand-holding-heart"></i>
+                <div class="card about-topic-card" data-about-topic="services" role="button" tabindex="0"
+                    aria-controls="aboutContentPanel" aria-expanded="false"><i class="fas fa-hand-holding-heart"></i>
                     <h3>Services</h3>
                     <p>Student Support</p>
                 </div>
-                <div class="card"><i class="fas fa-gavel"></i>
+                <div class="card about-topic-card" data-about-topic="rules" role="button" tabindex="0"
+                    aria-controls="aboutContentPanel" aria-expanded="false"><i class="fas fa-gavel"></i>
                     <h3>Rules</h3>
                     <p>Jemae Ethics</p>
                 </div>
+            </div>
+            <div id="aboutContentPanel" class="about-content-panel" hidden aria-live="polite">
+                <div class="about-content-heading">
+                    <i id="aboutContentIcon" class="fas fa-info-circle" aria-hidden="true"></i>
+                    <div>
+                        <h2 id="aboutContentTitle"></h2>
+                        <p id="aboutContentSubtitle"></p>
+                    </div>
+                </div>
+                <div id="aboutContentText"></div>
             </div>
         </section>
 
@@ -1777,6 +1836,69 @@
             }
         }
 
+        const defaultAboutContent = {
+            history: 'AUWCMSJ has served the Muslim community at Wollega University since 2015, fostering faith, learning, and fellowship.',
+            mission: 'Our mission is to nurture students through Islamic values, academic excellence, and a supportive community.',
+            services: 'AUWCMSJ supports students through religious learning, community activities, guidance, and opportunities to serve.',
+            rules: 'Members are expected to uphold Islamic ethics, respect one another, care for the community, and follow Jemae guidance.'
+        };
+        let aboutContent = { ...defaultAboutContent };
+
+        function renderAboutContent(topic) {
+            const card = document.querySelector(`[data-about-topic="${topic}"]`);
+            const panel = document.getElementById('aboutContentPanel');
+            if (!card || !panel) return;
+
+            document.querySelectorAll('[data-about-topic]').forEach((item) => {
+                const active = item === card;
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-expanded', String(active));
+            });
+            document.getElementById('aboutContentIcon').className = card.querySelector('i').className;
+            document.getElementById('aboutContentTitle').textContent = card.querySelector('h3').textContent;
+            document.getElementById('aboutContentSubtitle').textContent = card.querySelector('p').textContent;
+            document.getElementById('aboutContentText').textContent = aboutContent[topic] || defaultAboutContent[topic];
+            panel.hidden = false;
+        }
+
+        async function loadAboutContent() {
+            const cached = readPublicDataCache('about-content', 7 * 24 * 60 * 60 * 1000);
+            if (cached && typeof cached === 'object') {
+                aboutContent = { ...defaultAboutContent, ...cached };
+            }
+
+            try {
+                const response = await fetchWithApiFallback('/api/about', { timeoutMs: 10000 });
+                const data = await readApiResponse(response, 'About content could not be loaded.');
+                if (!response.ok) throw new Error(data.message || 'About content could not be loaded.');
+
+                aboutContent = Object.fromEntries(Object.keys(defaultAboutContent).map((topic) => [
+                    topic,
+                    typeof data[topic] === 'string' && data[topic].trim()
+                        ? data[topic]
+                        : defaultAboutContent[topic]
+                ]));
+                writePublicDataCache('about-content', aboutContent);
+                const active = document.querySelector('[data-about-topic].active');
+                if (active) renderAboutContent(active.dataset.aboutTopic);
+            } catch (error) {
+                console.warn('About content could not be refreshed:', error);
+            }
+        }
+
+        function initializeAboutCards() {
+            document.querySelectorAll('[data-about-topic]').forEach((card) => {
+                const selectCard = () => renderAboutContent(card.dataset.aboutTopic);
+                card.addEventListener('click', selectCard);
+                card.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        selectCard();
+                    }
+                });
+            });
+        }
+
         const defaultContactInfo = {
             email: 'auwcmsj@gmail.com',
             phone: '+251712363603'
@@ -1925,6 +2047,8 @@
 
         window.addEventListener("DOMContentLoaded", async () => {
             loadContactInfo();
+            loadAboutContent();
+            initializeAboutCards();
             const isLoggedIn = sessionStorage.getItem('isLoggedIn') === 'true';
             const adminViewingAsUser = sessionStorage.getItem('isAdminView') === 'true';
 
