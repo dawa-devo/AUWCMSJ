@@ -1892,23 +1892,14 @@
                         : '---';
 
                     const downloadCell = row.insertCell();
-                    const fileUrl = String(resource.fileUrl || '').trim();
-                    if (fileUrl) {
-                        try {
-                            const downloadUrl = new URL(fileUrl, window.location.origin);
-                            if (downloadUrl.protocol === 'http:' || downloadUrl.protocol === 'https:') {
-                                const link = document.createElement('a');
-                                link.href = downloadUrl.href;
-                                link.target = '_blank';
-                                link.rel = 'noopener noreferrer';
-                                link.textContent = 'Download';
-                                downloadCell.appendChild(link);
-                            } else {
-                                downloadCell.textContent = 'Unavailable';
-                            }
-                        } catch {
-                            downloadCell.textContent = 'Unavailable';
-                        }
+                    const resourceId = String(resource._id || '').trim();
+                    if (resourceId) {
+                        const link = document.createElement('a');
+                        link.href = `/api/resources/${encodeURIComponent(resourceId)}/file?download=1`;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        link.textContent = 'Download';
+                        downloadCell.appendChild(link);
                     } else {
                         downloadCell.textContent = 'Unavailable';
                     }

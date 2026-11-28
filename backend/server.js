@@ -5,6 +5,7 @@ const express = require('express');
 const compression = require('compression');
 const crypto = require('crypto');
 const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
@@ -205,7 +206,12 @@ function uploadResourceToCloudinary(file) {
 
     return new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
-            { folder: 'digital-library', public_id: publicId, resource_type: resourceType },
+            {
+                folder: 'digital-library',
+                public_id: publicId,
+                resource_type: resourceType,
+                access_mode: 'public'
+            },
             (error, result) => {
                 if (error) return reject(error);
                 if (!result?.secure_url || !result.public_id) {
@@ -486,6 +492,63 @@ app.delete(
     requireAdmin,
     deleteResourceHandler
 );
+
+app.get('/api/resources/:id/file', async (req, res) => {
+    try {
+        const resource = await Resource.findUnique({ where: { id: req.params.id } });
+        if (!resource) return res.status(404).json({ message: 'Resource not found.' });
+        if (!resource.publicId) {
+            return res.status(404).json({ message: 'The file is unavailable in cloud storage.' });
+        }
+
+        const extension = path.extname(resource.fileName || resource.publicId).toLowerCase();
+        const format = extension.slice(1);
+        if (!format) {
+            return res.status(404).json({ message: 'The file format is unavailable.' });
+        }
+
+        const resourceType = resource.resourceType === 'image' ? 'image' : 'raw';
+        const download = req.query.download === '1';
+        configureCloudinary();
+        const signedUrl = cloudinary.utils.private_download_url(resource.publicId, format, {
+            resource_type: resourceType,
+            type: 'upload',
+            attachment: download,
+            expires_at: Math.floor(Date.now() / 1000) + 5 * 60
+        });
+        const cloudResponse = await fetch(signedUrl, { signal: AbortSignal.timeout(30000) });
+        if (!cloudResponse.ok || !cloudResponse.body) {
+            await cloudResponse.body?.cancel();
+            console.error(`Cloudinary file delivery failed for resource ${resource.id}: HTTP ${cloudResponse.status}`);
+            return res.status(502).json({ message: 'The resource file could not be retrieved from cloud storage.' });
+        }
+
+        const fileName = String(resource.fileName || `resource.${format}`).replace(/[\\/]/g, '_').replace(/[\r\n]/g, '_');
+        const fallbackFileName = fileName.replace(/[^\x20-\x7E]|["\\]/g, '_');
+        const encodedFileName = encodeURIComponent(fileName).replace(/[!'()*]/g, (character) => (
+            `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+        ));
+        const mimeType = [...RESOURCE_FILE_TYPES.entries()]
+            .find(([, extensions]) => extensions.includes(extension))?.[0] || 'application/octet-stream';
+
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader(
+            'Content-Disposition',
+            `${download ? 'attachment' : 'inline'}; filename="${fallbackFileName}"; filename*=UTF-8''${encodedFileName}`
+        );
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        await pipeline(Readable.fromWeb(cloudResponse.body), res);
+    } catch (err) {
+        console.error('Resource file delivery failed:', err);
+        if (res.headersSent) return res.destroy(err);
+        return res.status(err.status || 502).json({
+            message: err.status === 503
+                ? err.message
+                : 'The resource file could not be delivered.'
+        });
+    }
+});
 
 app.get('/api/resources', authenticate, requireActive, async (req, res) => {
     try {

@@ -939,6 +939,23 @@
             border-radius: 8px;
         }
 
+        .library-resource-item {
+            margin: 8px 0;
+            min-width: 0;
+        }
+
+        .library-resource-title {
+            display: block;
+            margin-bottom: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .library-resource-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
         /* Card-ichi akka tuqamu danda'u beeksisuuf */
         .card {
             cursor: pointer;
@@ -2316,23 +2333,17 @@
                     const target = lists[r.category] || lists.General;
                     if (target) {
                         const title = escapeConversationHtml(r.title || 'Untitled resource');
-                        let resourceUrl = '';
-                        try {
-                            const parsedUrl = new URL(r.fileUrl || '', window.location.href);
-                            if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
-                                resourceUrl = escapeConversationHtml(parsedUrl.href);
-                            }
-                        } catch {
-                            resourceUrl = '';
-                        }
+                        const resourceId = typeof r._id === 'string' ? encodeURIComponent(r._id) : '';
+                        const resourceUrl = resourceId ? `/api/resources/${resourceId}/file` : '';
                         const links = resourceUrl
-                            ? `<a href="${resourceUrl}" target="_blank" rel="noopener noreferrer">View</a>
-                               <a href="${resourceUrl}" target="_blank" rel="noopener noreferrer"
-                                  download="${escapeConversationHtml(r.fileName || '')}">Download</a>`
+                            ? `<span class="library-resource-actions">
+                                   <a href="${resourceUrl}" target="_blank" rel="noopener noreferrer">View</a>
+                                   <a href="${resourceUrl}?download=1" target="_blank" rel="noopener noreferrer">Download</a>
+                               </span>`
                             : '<span>File unavailable</span>';
                         target.innerHTML += `
-                    <div style="margin:5px 0;">
-                        ${title}
+                    <div class="library-resource-item">
+                        <span class="library-resource-title">${title}</span>
                         ${links}
                     </div>`;
                     }
