@@ -563,6 +563,51 @@
             color: #b91c1c;
         }
 
+        .user-edit-dialog {
+            width: min(860px, calc(100% - 32px));
+        }
+
+        .user-edit-form {
+            display: flex;
+            flex-direction: column;
+            max-height: inherit;
+        }
+
+        .user-edit-fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+        }
+
+        .user-edit-fields label {
+            display: block;
+            color: #334155;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+        .user-edit-fields input,
+        .user-edit-fields select,
+        .user-edit-fields textarea {
+            width: 100%;
+            min-height: 42px;
+            margin-top: 5px;
+            padding: 9px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            color: #0f172a;
+            background: #fff;
+        }
+
+        .user-edit-fields textarea {
+            min-height: 84px;
+            resize: vertical;
+        }
+
+        .user-edit-field-wide {
+            grid-column: 1 / -1;
+        }
+
         .btn-danger {
             background: #ef4444;
             color: white;
@@ -1139,6 +1184,80 @@
                     <button type="button" class="btn btn-export" onclick="closePdfExportDialog()">Cancel</button>
                     <button type="button" class="btn btn-primary" onclick="generateUsersPDF()">Generate PDF</button>
                 </div>
+            </dialog>
+
+            <dialog id="editStudentDialog" class="pdf-export-dialog user-edit-dialog"
+                aria-labelledby="editStudentTitle">
+                <form id="editStudentForm" class="user-edit-form" onsubmit="saveEditedStudent(event)">
+                    <div class="pdf-export-heading">
+                        <h2 id="editStudentTitle">Edit User</h2>
+                        <button type="button" class="btn btn-export pdf-export-close"
+                            aria-label="Close edit user form" onclick="closeEditStudentDialog()">
+                            <i class="fa fa-times" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="pdf-export-body">
+                        <div class="user-edit-fields">
+                            <label for="editStudentId">Student ID
+                                <input id="editStudentId" name="studentId" type="text" maxlength="80" required>
+                            </label>
+                            <label for="editStudentName">Full Name
+                                <input id="editStudentName" name="name" type="text" maxlength="160" required>
+                            </label>
+                            <label for="editStudentGender">Gender
+                                <input id="editStudentGender" name="gender" type="text" maxlength="191">
+                            </label>
+                            <label for="editStudentDepartment">Department
+                                <input id="editStudentDepartment" name="department" type="text" maxlength="191">
+                            </label>
+                            <label for="editStudentYear">Year of Entry
+                                <input id="editStudentYear" name="yearOfEntry" type="text" maxlength="191">
+                            </label>
+                            <label for="editStudentPhone">Phone
+                                <input id="editStudentPhone" name="phone" type="text" maxlength="191">
+                            </label>
+                            <label for="editStudentStatus">Status
+                                <select id="editStudentStatus" name="status" required>
+                                    <option value="active">Active</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="blocked">Blocked</option>
+                                </select>
+                            </label>
+                            <label for="editEmergencyName">Emergency Contact Name
+                                <input id="editEmergencyName" name="eName" type="text" maxlength="160">
+                            </label>
+                            <label for="editEmergencyPhone">Emergency Contact Phone
+                                <input id="editEmergencyPhone" name="ePhone" type="text" maxlength="160">
+                            </label>
+                            <label for="editEmergencyRelation">Emergency Contact Relationship
+                                <input id="editEmergencyRelation" name="eRel" type="text" maxlength="160">
+                            </label>
+                            <label for="editFamilyName">Family Contact Name
+                                <input id="editFamilyName" name="fName" type="text" maxlength="160">
+                            </label>
+                            <label for="editFamilyPhone">Family Contact Phone
+                                <input id="editFamilyPhone" name="fPhone" type="text" maxlength="160">
+                            </label>
+                            <label for="editFamilyRelation">Family Contact Relationship
+                                <input id="editFamilyRelation" name="fRel" type="text" maxlength="160">
+                            </label>
+                            <label for="editAcademicSkill" class="user-edit-field-wide">Academic Skills
+                                <textarea id="editAcademicSkill" name="academicSkill" maxlength="4000" rows="3"></textarea>
+                            </label>
+                            <label for="editSpiritualSkill" class="user-edit-field-wide">Spiritual Skills
+                                <textarea id="editSpiritualSkill" name="spiritualSkill" maxlength="4000" rows="3"></textarea>
+                            </label>
+                            <label for="editStudentContribution" class="user-edit-field-wide">Contribution
+                                <textarea id="editStudentContribution" name="contribution" maxlength="4000" rows="3"></textarea>
+                            </label>
+                        </div>
+                    </div>
+                    <p id="editStudentMessage" class="pdf-export-message" role="alert" hidden></p>
+                    <div class="pdf-export-footer">
+                        <button type="button" class="btn btn-export" onclick="closeEditStudentDialog()">Cancel</button>
+                        <button id="saveStudentChangesButton" type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
             </dialog>
 
             <div id="exportColumnsSection"
@@ -2637,6 +2756,49 @@
             }
         }
         // --- 6. BARATTOOTA FIDUU (TABLE LOAD) ---
+        let adminUsersById = new Map();
+
+        function createAdminStudentRow(user) {
+            const displayId = user.universityId || user.studentId || '---';
+            const displayName = user.fullName || user.name || '---';
+            const emergencyContact = `${user.eName || '---'} ${user.ePhone ? `(${user.ePhone})` : ''}`.trim();
+            const familyContact = `${user.fName || '---'} ${user.fPhone ? `(${user.fPhone})` : ''}`.trim();
+            const status = String(user.status || 'pending').trim().toLowerCase();
+            const statusClass = status === 'active' ? 'badge-active' : status === 'blocked' ? 'badge-danger' : 'badge-pending';
+            const actionId = encodeURIComponent(String(displayId)).replace(/'/g, '%27');
+            const row = document.createElement('tr');
+            row.dataset.userId = String(user._id || '');
+            row.innerHTML = `
+                <td><b>${safeTableText(displayId)}</b></td>
+                <td>
+                    ${status === 'pending' ? `
+                    <button type="button" class="btn btn-primary" title="Approve" onclick="approveStudent(decodeURIComponent('${actionId}'), this)">
+                        <i class="fa fa-check"></i>
+                    </button>
+                    ` : ''}
+                    <button type="button" class="btn btn-export" aria-label="Edit ${safeTableText(displayName)}"
+                        data-user-id="${safeTableText(user._id)}" onclick="openEditStudent(this.dataset.userId)">
+                        <i class="fa fa-edit" aria-hidden="true"></i> Edit
+                    </button>
+                    <button type="button" class="btn btn-primary" title="Generate a new 5-digit password" aria-label="Reset password for ${safeTableText(displayName)}" onclick="resetStudentPasswordByAdmin(decodeURIComponent('${actionId}'), this)">
+                        <i class="fa fa-key"></i> Reset Password
+                    </button>
+                    <button type="button" class="btn btn-danger" title="Delete student" onclick="deleteStudent(decodeURIComponent('${actionId}'))">
+                        <i class="fa fa-trash"></i> Delete
+                    </button>
+                </td>
+                <td>${safeTableText(displayName)}</td>
+                <td>${safeTableText(user.department)}</td>
+                <td>${safeTableText(emergencyContact)}</td>
+                <td>${safeTableText(familyContact)}</td>
+                <td>${safeTableText(user.academicSkill)}</td>
+                <td>${safeTableText(user.spiritualSkill)}</td>
+                <td>${safeTableText(user.contribution)}</td>
+                <td><span class="badge ${statusClass}">${safeTableText(status)}</span></td>
+            `;
+            return row;
+        }
+
         async function loadStudents() {
             try {
                 const [res, statsResult] = await Promise.all([
@@ -2653,42 +2815,9 @@
 
                 const list = document.getElementById('userList');
                 list.innerHTML = "";
-
-                students.forEach(user => {
-                    // Backend irraa maqaa dhufeen walitti fidi
-                    const displayId = user.universityId || user.studentId || "---";
-                    const displayName = user.fullName || user.name || "---";
-                    const emergencyContact = `${user.eName || '---'} ${user.ePhone ? `(${user.ePhone})` : ''}`.trim();
-                    const familyContact = `${user.fName || '---'} ${user.fPhone ? `(${user.fPhone})` : ''}`.trim();
-                    const status = String(user.status || 'pending').trim().toLowerCase();
-                    const actionId = encodeURIComponent(String(displayId));
-
-                    list.innerHTML += `
-                <tr>
-                    <td><b>${safeTableText(displayId)}</b></td>
-                    <td>
-                        ${status === 'pending' ? `
-                        <button type="button" class="btn btn-primary" title="Approve" onclick="approveStudent(decodeURIComponent('${actionId}'), this)">
-                            <i class="fa fa-check"></i>
-                        </button>
-                        ` : ''}
-                        <button type="button" class="btn btn-primary" title="Generate a new 5-digit password" aria-label="Reset password for ${safeTableText(displayName)}" onclick="resetStudentPasswordByAdmin(decodeURIComponent('${actionId}'), this)">
-                            <i class="fa fa-key"></i> Reset Password
-                        </button>
-                        <button type="button" class="btn btn-danger" title="Delete student" onclick="deleteStudent(decodeURIComponent('${actionId}'))">
-                            <i class="fa fa-trash"></i> Delete
-                        </button>
-                    </td>
-                    <td>${safeTableText(displayName)}</td>
-                    <td>${safeTableText(user.department)}</td>
-                    <td>${safeTableText(emergencyContact)}</td>
-                    <td>${safeTableText(familyContact)}</td>
-                    <td>${safeTableText(user.academicSkill)}</td>
-                    <td>${safeTableText(user.spiritualSkill)}</td>
-                    <td>${safeTableText(user.contribution)}</td>
-                    <td><span class="badge ${status === 'active' ? 'badge-active' : 'badge-pending'}">${safeTableText(status)}</span></td>
-                </tr>`;
-                });
+                adminUsersById = new Map(students.filter(user => user?._id)
+                    .map(user => [String(user._id), user]));
+                students.forEach(user => list.appendChild(createAdminStudentRow(user)));
 
                 if (statsResult instanceof Error) throw statsResult;
                 const statsResponse = statsResult;
@@ -2706,6 +2835,112 @@
 
             } catch (err) {
                 console.error("Dashboard ragaa fiduu dadhabe:", err);
+            }
+        }
+
+        function openEditStudent(userId) {
+            const user = adminUsersById.get(String(userId || ''));
+            if (!user) {
+                showResourceToast('The selected user could not be found. Refresh the list and try again.', 'error');
+                return;
+            }
+
+            const dialog = document.getElementById('editStudentDialog');
+            const form = document.getElementById('editStudentForm');
+            const message = document.getElementById('editStudentMessage');
+            dialog.dataset.userId = String(user._id);
+            form.reset();
+            document.getElementById('editStudentId').value = user.studentId || '';
+            document.getElementById('editStudentName').value = user.name || user.fullName || '';
+            document.getElementById('editStudentGender').value = user.gender || '';
+            document.getElementById('editStudentDepartment').value = user.department || '';
+            document.getElementById('editStudentYear').value = user.yearOfEntry || '';
+            document.getElementById('editStudentPhone').value = user.phone || '';
+            document.getElementById('editStudentStatus').value = user.status || 'pending';
+            document.getElementById('editEmergencyName').value = user.eName || '';
+            document.getElementById('editEmergencyPhone').value = user.ePhone || '';
+            document.getElementById('editEmergencyRelation').value = user.eRel || '';
+            document.getElementById('editFamilyName').value = user.fName || '';
+            document.getElementById('editFamilyPhone').value = user.fPhone || '';
+            document.getElementById('editFamilyRelation').value = user.fRel || '';
+            document.getElementById('editAcademicSkill').value = user.academicSkill || '';
+            document.getElementById('editSpiritualSkill').value = user.spiritualSkill || '';
+            document.getElementById('editStudentContribution').value = user.contribution || '';
+            message.hidden = true;
+            message.textContent = '';
+            dialog.onclick = event => {
+                if (event.target === dialog) closeEditStudentDialog();
+            };
+            dialog.onclose = () => {
+                const triggerRow = Array.from(document.querySelectorAll('#userList tr'))
+                    .find(row => row.dataset.userId === String(user._id));
+                triggerRow?.querySelector('[data-user-id]')?.focus();
+            };
+            dialog.oncancel = event => {
+                if (document.getElementById('saveStudentChangesButton').disabled) event.preventDefault();
+            };
+            dialog.showModal();
+            document.getElementById('editStudentId').focus();
+        }
+
+        function closeEditStudentDialog() {
+            const dialog = document.getElementById('editStudentDialog');
+            if (dialog?.open && !document.getElementById('saveStudentChangesButton').disabled) {
+                dialog.close();
+            }
+        }
+
+        async function saveEditedStudent(event) {
+            event.preventDefault();
+            const dialog = document.getElementById('editStudentDialog');
+            const form = document.getElementById('editStudentForm');
+            const message = document.getElementById('editStudentMessage');
+            const saveButton = document.getElementById('saveStudentChangesButton');
+            if (!form.reportValidity()) return;
+
+            message.hidden = true;
+            message.textContent = '';
+            const formControls = Array.from(form.elements);
+            formControls.forEach(control => { control.disabled = true; });
+            saveButton.disabled = true;
+            saveButton.setAttribute('aria-busy', 'true');
+            saveButton.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
+            const payload = Object.fromEntries(new FormData(form).entries());
+            const userId = dialog.dataset.userId;
+
+            try {
+                const response = await fetchWithApiFallback(
+                    `/api/admin/students/${encodeURIComponent(userId)}`,
+                    {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    }
+                );
+                const data = await readApiResponse(response, 'User update returned an invalid response.');
+                if (!response.ok) throw new Error(data.message || 'User information could not be updated.');
+                if (!data.user?._id) throw new Error('The server did not return the updated user.');
+
+                adminUsersById.set(String(data.user._id), data.user);
+                const updatedRow = createAdminStudentRow(data.user);
+                const previousRow = Array.from(document.querySelectorAll('#userList tr'))
+                    .find(row => row.dataset.userId === String(data.user._id));
+                if (previousRow) previousRow.replaceWith(updatedRow);
+                else document.getElementById('userList').appendChild(updatedRow);
+                searchTable();
+                dialog.close();
+                showResourceToast('User information updated successfully.');
+                await loadStudents();
+                searchTable();
+            } catch (error) {
+                console.error('User update failed:', error);
+                message.textContent = error.message || 'User information could not be updated.';
+                message.hidden = false;
+            } finally {
+                formControls.forEach(control => { control.disabled = false; });
+                saveButton.disabled = false;
+                saveButton.removeAttribute('aria-busy');
+                saveButton.textContent = 'Save Changes';
             }
         }
 

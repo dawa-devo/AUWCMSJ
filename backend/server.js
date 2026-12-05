@@ -1610,6 +1610,158 @@ app.get('/api/admin/students', authenticate, requireAdmin, async (req, res) => {
     }
 });
 
+app.put('/api/admin/students/:id', authenticate, requireAdmin, async (req, res) => {
+    const editableFieldLimits = {
+        studentId: 80,
+        name: 160,
+        gender: 191,
+        department: 191,
+        yearOfEntry: 191,
+        phone: 191,
+        eName: 160,
+        ePhone: 160,
+        eRel: 160,
+        fName: 160,
+        fPhone: 160,
+        fRel: 160,
+        academicSkill: 4000,
+        spiritualSkill: 4000,
+        contribution: 4000,
+        status: 20
+    };
+    const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        return res.status(400).json({ message: 'A user update object is required.' });
+    }
+
+    const unknownField = Object.keys(req.body).find((field) => !hasOwn(editableFieldLimits, field));
+    if (unknownField) {
+        return res.status(400).json({ message: `The field "${unknownField}" cannot be edited here.` });
+    }
+
+    const updateData = {};
+    for (const [field, maxLength] of Object.entries(editableFieldLimits)) {
+        if (!hasOwn(req.body, field)) continue;
+        if (typeof req.body[field] !== 'string') {
+            return res.status(400).json({ message: `${field} must be a string.` });
+        }
+        const value = req.body[field].trim();
+        if (value.length > maxLength) {
+            return res.status(400).json({ message: `${field} must be ${maxLength} characters or fewer.` });
+        }
+        updateData[field] = value;
+    }
+
+    if (!Object.keys(updateData).length) {
+        return res.status(400).json({ message: 'Provide at least one field to update.' });
+    }
+    if (hasOwn(updateData, 'studentId') && !updateData.studentId) {
+        return res.status(400).json({ message: 'Student ID is required.' });
+    }
+    if (hasOwn(updateData, 'name') && !updateData.name) {
+        return res.status(400).json({ message: 'Full name is required.' });
+    }
+    if (hasOwn(updateData, 'status') && !ALLOWED_STATUS.includes(updateData.status)) {
+        return res.status(400).json({ message: 'Invalid status.' });
+    }
+
+    try {
+        const userId = String(req.params.id || '').trim();
+        if (!userId) {
+            return res.status(400).json({ message: 'User ID is required.' });
+        }
+        const user = await User.findUnique({ where: { id: userId } });
+        if (!user) {
+            return res.status(404).json({ message: 'User not found.' });
+        }
+        if (String(user.id) === String(req.user.id) &&
+            hasOwn(updateData, 'status') && updateData.status !== user.status) {
+            return res.status(400).json({ message: 'You cannot change your own account status from this screen.' });
+        }
+
+        const nextStudentId = updateData.studentId || user.studentId;
+        const studentIdChanged = nextStudentId !== user.studentId;
+        const nameChanged = hasOwn(updateData, 'name') && updateData.name !== user.name;
+        const statusChanged = hasOwn(updateData, 'status') && updateData.status !== user.status;
+        if (String(user.id) !== String(req.user.id) && (studentIdChanged || statusChanged)) {
+            updateData.tokenVersion = { increment: 1 };
+        }
+
+        const contactFields = ['eName', 'ePhone', 'eRel', 'fName', 'fPhone', 'fRel'];
+        const syncContacts = studentIdChanged || contactFields.some((field) => hasOwn(updateData, field));
+        const updatedUser = await prisma.$transaction(async (transaction) => {
+            const existingContact = syncContacts
+                ? await transaction.contactEmergency.findUnique({ where: { universityId: user.studentId } })
+                : null;
+            const updated = await transaction.user.update({
+                where: { id: user.id },
+                data: updateData,
+                select: {
+                    id: true, studentId: true, name: true, gender: true, department: true,
+                    yearOfEntry: true, phone: true, status: true, eName: true, ePhone: true,
+                    eRel: true, fName: true, fPhone: true, fRel: true, academicSkill: true,
+                    spiritualSkill: true, contribution: true
+                }
+            });
+
+            if (syncContacts) {
+                const contactData = {};
+                contactFields.forEach((field) => {
+                    contactData[field] = hasOwn(updateData, field)
+                        ? updateData[field]
+                        : user[field] || existingContact?.[field] || '';
+                });
+                await transaction.contactEmergency.upsert({
+                    where: { universityId: nextStudentId },
+                    update: contactData,
+                    create: { universityId: nextStudentId, ...contactData }
+                });
+                if (studentIdChanged) {
+                    await transaction.contactEmergency.deleteMany({ where: { universityId: user.studentId } });
+                }
+            }
+
+            if (studentIdChanged || nameChanged) {
+                const messageData = {};
+                const progressData = {};
+                if (studentIdChanged) {
+                    messageData.studentId = nextStudentId;
+                    progressData.studentId = nextStudentId;
+                }
+                if (nameChanged) {
+                    messageData.studentName = updateData.name;
+                    progressData.student = updateData.name;
+                }
+                await transaction.message.updateMany({
+                    where: { studentId: user.studentId },
+                    data: messageData
+                });
+                await transaction.progressEntry.updateMany({
+                    where: { studentId: user.studentId },
+                    data: progressData
+                });
+            }
+
+            return updated;
+        });
+
+        return res.json({
+            message: 'User information updated successfully.',
+            user: toApiRecord(updatedUser)
+        });
+    } catch (err) {
+        if (err.code === 'P2002') {
+            return res.status(409).json({ message: 'That student ID is already in use.' });
+        }
+        if (err.code === 'P2025') {
+            return res.status(404).json({ message: 'User not found.' });
+        }
+        console.error('Admin student update error:', err);
+        return res.status(500).json({ message: 'User information could not be updated.' });
+    }
+});
+
 async function deleteAdminStudentHandler(req, res) {
     try {
         const rawId = String(req.body?.studentId || req.query.studentId || req.params.id || '').trim();
