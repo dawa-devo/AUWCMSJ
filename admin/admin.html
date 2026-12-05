@@ -2970,8 +2970,6 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
-            const searchTerm = document.getElementById('searchInput')?.value.trim() || '';
-            const generatedAt = new Date().toLocaleString();
             const printableHeaders = headers.map(column => `<th>${escapeHtml(column.label)}</th>`).join('');
             const printableRows = rowsToExport.map(row => {
                 const cells = row.querySelectorAll('td');
@@ -3010,25 +3008,20 @@
                     <head>
                         <meta charset="utf-8">
                         <meta name="viewport" content="width=device-width, initial-scale=1">
-                        <title>AUWCMSJ User Report</title>
+                        <title>INFORMATION OF AUWCMSJ</title>
                         <style>
                             body { font: 12px Arial, sans-serif; color: #1e293b; margin: 24px; }
-                            h1 { color: #064e3b; font-size: 20px; margin: 0 0 8px; }
-                            .report-meta { color: #475569; margin-bottom: 16px; }
+                            h1 { color: #064e3b; font-size: 20px; margin: 0 0 18px; text-align: center; }
                             table { width: 100%; border-collapse: collapse; }
                             th, td { border: 1px solid #cbd5e1; padding: 7px; text-align: left; vertical-align: top; }
                             th { background: #e2e8f0; color: #0f172a; }
                             tr:nth-child(even) { background: #f8fafc; }
-                            @media print { body { margin: 12mm; } }
+                            @page { margin: 12mm; }
+                            @media print { body { margin: 0; } }
                         </style>
                     </head>
                     <body>
-                        <h1>AUWCMSJ User Report</h1>
-                        <div class="report-meta">
-                            <div>Generated: ${escapeHtml(generatedAt)}</div>
-                            <div>Search filter: ${escapeHtml(searchTerm || 'None')}</div>
-                            <div>Users: ${rowsToExport.length}</div>
-                        </div>
+                        <h1>INFORMATION OF AUWCMSJ</h1>
                         <table><thead><tr>${printableHeaders}</tr></thead><tbody>${printableRows}</tbody></table>
                     </body>
                     </html>`);
