@@ -985,6 +985,8 @@
                 </div>
                 <button class="btn btn-export" onclick="toggleExportColumns()"><i class="fa fa-file-excel"></i> Export
                     Excel</button>
+                <button id="exportPdfButton" type="button" class="btn btn-export" aria-label="Export PDF"
+                    onclick="exportUsersToPDF()"><i class="fa fa-file-pdf" aria-hidden="true"></i> Export PDF</button>
                 <button class="btn btn-primary" onclick="toggleAddUser()"><i class="fa fa-plus"></i> Add User</button>
             </div>
 
@@ -2679,6 +2681,103 @@
                 const text = row.innerText.toLowerCase();
                 row.style.display = text.includes(filter) ? '' : 'none';
             });
+        }
+
+        function exportUsersToPDF() {
+            const button = document.getElementById('exportPdfButton');
+            const table = document.getElementById('userTable');
+            const visibleRows = Array.from(table?.querySelectorAll('#userList tr') || [])
+                .filter(row => row.style.display !== 'none' && row.querySelector('td'));
+
+            if (visibleRows.length === 0) {
+                alert('There are no visible users to export.');
+                return;
+            }
+
+            const headers = Array.from(table.querySelectorAll('thead th'))
+                .map((cell, index) => ({ label: cell.innerText.trim(), index }))
+                .filter(column => column.label && column.label.toLowerCase() !== 'actions');
+            if (headers.length === 0) {
+                alert('The user table has no columns to export.');
+                return;
+            }
+
+            const escapeHtml = value => String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+            const searchTerm = document.getElementById('searchInput')?.value.trim() || '';
+            const generatedAt = new Date().toLocaleString();
+            const printableHeaders = headers.map(column => `<th>${escapeHtml(column.label)}</th>`).join('');
+            const printableRows = visibleRows.map(row => {
+                const cells = row.querySelectorAll('td');
+                return `<tr>${headers.map(column => `<td>${escapeHtml(cells[column.index]?.innerText.trim() || '')}</td>`).join('')}</tr>`;
+            }).join('');
+            const printWindow = window.open('', '_blank');
+
+            if (!printWindow) {
+                alert('The PDF export window was blocked. Allow pop-ups for this page and try again.');
+                return;
+            }
+
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            button.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Preparing PDF...';
+
+            const restoreButton = () => {
+                button.disabled = false;
+                button.removeAttribute('aria-busy');
+                button.innerHTML = '<i class="fa fa-file-pdf" aria-hidden="true"></i> Export PDF';
+            };
+            const closeCheck = window.setInterval(() => {
+                if (printWindow.closed) {
+                    window.clearInterval(closeCheck);
+                    restoreButton();
+                }
+            }, 500);
+
+            try {
+                printWindow.onafterprint = restoreButton;
+                printWindow.document.open();
+                printWindow.document.write(`<!doctype html>
+                    <html lang="en">
+                    <head>
+                        <meta charset="utf-8">
+                        <meta name="viewport" content="width=device-width, initial-scale=1">
+                        <title>AUWCMSJ User Report</title>
+                        <style>
+                            body { font: 12px Arial, sans-serif; color: #1e293b; margin: 24px; }
+                            h1 { color: #064e3b; font-size: 20px; margin: 0 0 8px; }
+                            .report-meta { color: #475569; margin-bottom: 16px; }
+                            table { width: 100%; border-collapse: collapse; }
+                            th, td { border: 1px solid #cbd5e1; padding: 7px; text-align: left; vertical-align: top; }
+                            th { background: #e2e8f0; color: #0f172a; }
+                            tr:nth-child(even) { background: #f8fafc; }
+                            @media print { body { margin: 12mm; } }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>AUWCMSJ User Report</h1>
+                        <div class="report-meta">
+                            <div>Generated: ${escapeHtml(generatedAt)}</div>
+                            <div>Search filter: ${escapeHtml(searchTerm || 'None')}</div>
+                            <div>Users: ${visibleRows.length}</div>
+                        </div>
+                        <table><thead><tr>${printableHeaders}</tr></thead><tbody>${printableRows}</tbody></table>
+                    </body>
+                    </html>`);
+                printWindow.document.close();
+                printWindow.focus();
+                printWindow.print();
+            } catch (error) {
+                window.clearInterval(closeCheck);
+                printWindow.close();
+                restoreButton();
+                console.error('PDF export failed:', error);
+                alert('The PDF report could not be prepared. Please try again.');
+            }
         }
 
         function toggleExportColumns() {
