@@ -2900,13 +2900,31 @@
 
             message.hidden = true;
             message.textContent = '';
+            const valueFor = id => document.getElementById(id).value.trim();
+            const payload = {
+                studentId: valueFor('editStudentId'),
+                name: valueFor('editStudentName'),
+                gender: valueFor('editStudentGender'),
+                department: valueFor('editStudentDepartment'),
+                yearOfEntry: valueFor('editStudentYear'),
+                phone: valueFor('editStudentPhone'),
+                status: valueFor('editStudentStatus').toLowerCase(),
+                eName: valueFor('editEmergencyName'),
+                ePhone: valueFor('editEmergencyPhone'),
+                eRel: valueFor('editEmergencyRelation'),
+                fName: valueFor('editFamilyName'),
+                fPhone: valueFor('editFamilyPhone'),
+                fRel: valueFor('editFamilyRelation'),
+                academicSkill: valueFor('editAcademicSkill'),
+                spiritualSkill: valueFor('editSpiritualSkill'),
+                contribution: valueFor('editStudentContribution')
+            };
+            const userId = dialog.dataset.userId;
             const formControls = Array.from(form.elements);
             formControls.forEach(control => { control.disabled = true; });
             saveButton.disabled = true;
             saveButton.setAttribute('aria-busy', 'true');
             saveButton.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
-            const payload = Object.fromEntries(new FormData(form).entries());
-            const userId = dialog.dataset.userId;
 
             try {
                 const response = await fetchWithApiFallback(
