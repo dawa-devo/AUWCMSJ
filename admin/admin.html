@@ -1951,6 +1951,24 @@
                 placeholder="Write new announcement here..."></textarea><br><br>
             <button class="btn btn-primary" onclick="updateNews()">Update News</button>
         </div>
+
+        <div class="settings-card" style="margin-top: 20px;">
+            <h3>Member Registration Control</h3>
+            <div class="toggle-row">
+                <label for="registrationOpenToggle" style="margin: 0;">Allow new member registrations</label>
+                <input id="registrationOpenToggle" type="checkbox" aria-label="Open or close member registration">
+            </div>
+            <p>Current status: <span id="registrationStatusBadge" class="status-pill warning"
+                    aria-live="polite">Checking...</span></p>
+            <label for="registrationClosedMessage">Message shown while registration is closed</label>
+            <input id="registrationClosedMessage" type="text" maxlength="500"
+                placeholder="Registration is currently closed by AUWCMSJ administration.">
+            <div class="settings-status" id="registrationSettingsStatus" role="status" aria-live="polite"></div>
+            <div class="settings-actions">
+                <button id="saveRegistrationSettingsButton" class="btn btn-primary" type="button"
+                    onclick="saveRegistrationSettings()">Save Registration Setting</button>
+            </div>
+        </div>
     </div>
     <script>
         async function fetchWithApiFallback(path, options = {}) {
@@ -2067,6 +2085,7 @@
             }
             loadContactSettings();
             loadAboutContent();
+            loadRegistrationSettings();
         }
 
         function togglePasswordVisibility(inputId) {
@@ -2229,6 +2248,63 @@
             } catch (err) {
                 console.error('Settings load failed:', err);
                 setSettingsStatus('settingsProfileStatus', err.message || 'Could not load settings.', 'error');
+            }
+        }
+
+        function updateRegistrationStatusBadge(registrationOpen) {
+            const badge = document.getElementById('registrationStatusBadge');
+            badge.textContent = registrationOpen ? 'Open' : 'Closed';
+            badge.className = `status-pill ${registrationOpen ? '' : 'danger'}`.trim();
+        }
+
+        async function loadRegistrationSettings() {
+            try {
+                const response = await fetchWithApiFallback('/api/admin/settings/registration');
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.message || 'Registration settings could not be loaded.');
+                }
+                if (typeof data.registrationOpen !== 'boolean') {
+                    throw new Error('Registration status could not be read.');
+                }
+
+                document.getElementById('registrationOpenToggle').checked = data.registrationOpen;
+                document.getElementById('registrationClosedMessage').value = data.closedMessage || '';
+                updateRegistrationStatusBadge(data.registrationOpen);
+                setSettingsStatus('registrationSettingsStatus', '', 'success');
+            } catch (err) {
+                setSettingsStatus('registrationSettingsStatus', err.message || 'Registration settings could not be loaded.', 'error');
+            }
+        }
+
+        async function saveRegistrationSettings() {
+            const button = document.getElementById('saveRegistrationSettingsButton');
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Saving...';
+
+            try {
+                const response = await fetchWithApiFallback('/api/admin/settings/registration', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        registrationOpen: document.getElementById('registrationOpenToggle').checked,
+                        closedMessage: document.getElementById('registrationClosedMessage').value
+                    })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.message || 'Registration settings could not be saved.');
+                }
+
+                updateRegistrationStatusBadge(data.registrationOpen);
+                document.getElementById('registrationClosedMessage').value = data.closedMessage || '';
+                setSettingsStatus('registrationSettingsStatus', data.message || 'Registration settings saved.', 'success');
+            } catch (err) {
+                setSettingsStatus('registrationSettingsStatus', err.message || 'Registration settings could not be saved.', 'error');
+            } finally {
+                button.disabled = false;
+                button.textContent = originalText;
             }
         }
 

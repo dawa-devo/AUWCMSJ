@@ -115,6 +115,27 @@
             line-height: 1.4;
         }
 
+        .registration-notice {
+            margin-bottom: 20px;
+            padding: 14px;
+            border: 1px solid #f59e0b;
+            border-radius: 8px;
+            background: #fffbeb;
+            color: #92400e;
+            line-height: 1.5;
+        }
+
+        .registration-notice p {
+            margin: 0;
+        }
+
+        .registration-notice a {
+            display: inline-block;
+            margin-top: 8px;
+            color: #065f46;
+            font-weight: 700;
+        }
+
         .button-group {
             display: flex;
             gap: 15px;
@@ -212,7 +233,11 @@
         </div>
 
         <div class="form-content">
-            <form id="registrationForm">
+            <div id="registrationNotice" class="registration-notice" role="status" aria-live="polite">
+                <p id="registrationNoticeMessage">Checking registration availability...</p>
+                <a id="registrationLoginLink" href="login.html" hidden>Go to login</a>
+            </div>
+            <form id="registrationForm" hidden>
                 <div class="form-row">
                     <label>Full Name</label>
                     <input id="fullName" type="text" class="input-field" placeholder="Enter full name" required>
@@ -260,9 +285,41 @@
     <script>
         const registrationNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
         let registrationRequestInProgress = false;
+        let registrationAvailability = null;
+
+        async function loadRegistrationAvailability() {
+            const form = document.getElementById('registrationForm');
+            const notice = document.getElementById('registrationNotice');
+            const noticeMessage = document.getElementById('registrationNoticeMessage');
+            const loginLink = document.getElementById('registrationLoginLink');
+
+            try {
+                const response = await fetch('/api/public/registration-status', { cache: 'no-store' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || typeof data.registrationOpen !== 'boolean') {
+                    throw new Error(data.message || 'Registration availability could not be checked.');
+                }
+
+                registrationAvailability = data.registrationOpen;
+                if (registrationAvailability) {
+                    notice.hidden = true;
+                    form.hidden = false;
+                    return;
+                }
+
+                noticeMessage.textContent = data.closedMessage || 'Registration is currently closed.';
+                loginLink.hidden = false;
+                form.hidden = true;
+            } catch (err) {
+                registrationAvailability = false;
+                noticeMessage.textContent = 'Registration availability could not be checked. Please try again later.';
+                loginLink.hidden = false;
+                console.error('Registration status check failed:', err);
+            }
+        }
 
         async function validateAndSave() {
-            if (registrationRequestInProgress) return;
+            if (registrationAvailability !== true || registrationRequestInProgress) return;
             const nextBtn = document.getElementById('nextBtn');
 
             const data = {
@@ -321,6 +378,8 @@
                 clearTimeout(timeoutId);
             }
         }
+
+        loadRegistrationAvailability();
     </script>
 </body>
 

@@ -112,6 +112,7 @@ const REGISTRATION_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_RESOURCE_FILE_SIZE = 25 * 1024 * 1024;
 const DEFAULT_CONTACT_EMAIL = 'auwcmsj@gmail.com';
 const DEFAULT_CONTACT_PHONE = '+251712363603';
+const DEFAULT_REGISTRATION_CLOSED_MESSAGE = 'Registration is currently closed by AUWCMSJ administration.';
 const DEFAULT_ABOUT_CONTENT = {
     history: 'AUWCMSJ has served the Muslim community at Wollega University since 2015, fostering faith, learning, and fellowship.',
     mission: 'Our mission is to nurture students through Islamic values, academic excellence, and a supportive community.',
@@ -326,6 +327,22 @@ function toApiRecord(record) {
     if (!record) return record;
     const { id, ...fields } = record;
     return { _id: id, ...fields };
+}
+
+async function getRegistrationSettings() {
+    const settings = await SiteSetting.findMany({
+        where: { key: { in: ['registrationOpen', 'registrationClosedMessage'] } }
+    });
+    const values = new Map(settings.map((setting) => [setting.key, setting.value]));
+    const openValue = values.get('registrationOpen');
+    const closedMessage = values.get('registrationClosedMessage');
+
+    return {
+        registrationOpen: openValue === undefined || openValue === 'true',
+        closedMessage: typeof closedMessage === 'string' && closedMessage.trim()
+            ? closedMessage
+            : DEFAULT_REGISTRATION_CLOSED_MESSAGE
+    };
 }
 
 function signUserToken(user) {
@@ -561,6 +578,11 @@ app.get('/api/resources', authenticate, requireActive, async (req, res) => {
 
 app.post('/api/register-step1', registerLimiter, async (req, res) => {
     try {
+        const registrationSettings = await getRegistrationSettings();
+        if (!registrationSettings.registrationOpen) {
+            return res.status(403).json({ message: registrationSettings.closedMessage });
+        }
+
         const universityId = String(req.body.universityId || '').trim();
         const fullName = String(req.body.fullName || '').trim();
         const gender = String(req.body.gender || '').trim();
@@ -605,6 +627,11 @@ app.post('/api/register-step1', registerLimiter, async (req, res) => {
 app.post('/api/register-step2', registerLimiter, async (req, res) => {
     console.info('[REGISTER STEP2] Request received');
     try {
+        const registrationSettings = await getRegistrationSettings();
+        if (!registrationSettings.registrationOpen) {
+            return res.status(403).json({ error: registrationSettings.closedMessage });
+        }
+
         const data = req.body || {};
         if (!data.universityId) {
             return res.status(400).json({ error: 'ID barataa hin argamne. Step 1 irraa deebi\'ii yaali.' });
@@ -667,6 +694,11 @@ function cryptoRandomPassword() {
 
 app.post('/api/skills', async (req, res) => {
     try {
+        const registrationSettings = await getRegistrationSettings();
+        if (!registrationSettings.registrationOpen) {
+            return res.status(403).json({ message: registrationSettings.closedMessage });
+        }
+
         const { universityId, academicSkill, spiritualSkill, contribution, registrationToken } = req.body || {};
         if (!universityId) {
             return res.status(400).json({ message: 'University ID is required.' });
@@ -961,6 +993,63 @@ app.get('/api/admin/settings', authenticate, requireAdmin, async (req, res) => {
         });
     } catch (err) {
         res.status(500).json({ message: 'Admin settings could not be loaded.' });
+    }
+});
+
+app.get('/api/admin/settings/registration', authenticate, requireAdmin, async (req, res) => {
+    try {
+        res.json(await getRegistrationSettings());
+    } catch (err) {
+        console.error('Admin registration settings load error:', err);
+        res.status(500).json({ message: 'Registration settings could not be loaded.' });
+    }
+});
+
+app.put('/api/admin/settings/registration', authenticate, requireAdmin, async (req, res) => {
+    try {
+        const { registrationOpen, closedMessage } = req.body || {};
+        if (typeof registrationOpen !== 'boolean') {
+            return res.status(400).json({ message: 'Registration status must be open or closed.' });
+        }
+        if (closedMessage !== undefined && typeof closedMessage !== 'string') {
+            return res.status(400).json({ message: 'The closed registration message must be text.' });
+        }
+
+        const message = String(closedMessage || '').trim();
+        if (message.length > 500) {
+            return res.status(400).json({ message: 'The closed registration message must be 500 characters or fewer.' });
+        }
+        const savedMessage = message || DEFAULT_REGISTRATION_CLOSED_MESSAGE;
+
+        await prisma.$transaction([
+            SiteSetting.upsert({
+                where: { key: 'registrationOpen' },
+                update: { value: String(registrationOpen) },
+                create: { key: 'registrationOpen', value: String(registrationOpen) }
+            }),
+            SiteSetting.upsert({
+                where: { key: 'registrationClosedMessage' },
+                update: { value: savedMessage },
+                create: { key: 'registrationClosedMessage', value: savedMessage }
+            })
+        ]);
+        res.json({
+            message: 'Registration settings saved successfully.',
+            registrationOpen,
+            closedMessage: savedMessage
+        });
+    } catch (err) {
+        console.error('Admin registration settings update error:', err);
+        res.status(500).json({ message: 'Registration settings could not be saved.' });
+    }
+});
+
+app.get('/api/public/registration-status', async (req, res) => {
+    try {
+        res.json(await getRegistrationSettings());
+    } catch (err) {
+        console.error('Public registration status load error:', err);
+        res.status(500).json({ message: 'Registration status could not be loaded.' });
     }
 });
 
