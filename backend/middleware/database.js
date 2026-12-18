@@ -17,8 +17,16 @@ function getPrisma() {
         setDefault('connect_timeout', '5');
         setDefault('pool_timeout', '5');
         setDefault('socket_timeout', '10');
-        if (process.env.VERCEL) {
-            setDefault('connection_limit', '3');
+        const defaultConnectionLimit = process.env.VERCEL ? 3 : 5;
+        const configuredConnectionLimit = databaseUrl.searchParams.get('connection_limit') ||
+            process.env.PRISMA_CONNECTION_LIMIT ||
+            defaultConnectionLimit;
+        const connectionLimit = Number(configuredConnectionLimit);
+        if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 100) {
+            throw new Error('MySQL connection_limit or PRISMA_CONNECTION_LIMIT must be an integer between 1 and 100.');
+        }
+        if (!databaseUrl.searchParams.get('connection_limit')) {
+            databaseUrl.searchParams.set('connection_limit', String(connectionLimit));
         }
 
         prisma = globalThis.__auwcmPrismaClient ||
@@ -64,7 +72,20 @@ const lazyPrisma = new Proxy({}, {
 async function connectDatabase(req, res, next) {
     if (!process.env.DATABASE_URL) {
         console.error('MySQL connection error: DATABASE_URL is not configured.');
-        return res.status(503).json({ message: 'Database connection unavailable. Please try again.' });
+        return res.status(503).json({
+            error: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection unavailable. Please try again.'
+        });
+    }
+
+    if (connectionCache.retryAfter > Date.now()) {
+        const retryAfterSeconds = Math.ceil((connectionCache.retryAfter - Date.now()) / 1000);
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        return res.status(503).json({
+            error: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection unavailable. Please try again.',
+            retryAfterSeconds
+        });
     }
 
     try {
@@ -73,10 +94,16 @@ async function connectDatabase(req, res, next) {
             connectionCache.promise = connectWithTimeout(client);
         }
         await connectionCache.promise;
+        connectionCache.retryAfter = 0;
     } catch (err) {
         connectionCache.promise = null;
+        connectionCache.retryAfter = Date.now() + 1000;
         console.error('MySQL connection error:', err);
-        return res.status(503).json({ message: 'Database connection unavailable. Please try again.' });
+        res.setHeader('Retry-After', '2');
+        return res.status(503).json({
+            error: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection unavailable. Please try again.'
+        });
     }
 
     return next();

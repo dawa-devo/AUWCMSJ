@@ -284,8 +284,50 @@
 
     <script>
         const registrationNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
+        const registrationTrafficError = "Traffic is high. Please wait a moment and try again. / Tajaajilli baay'ateera. Maaloo xiqqoo eegaa irra deebi'aa yaalaa.";
         let registrationRequestInProgress = false;
         let registrationAvailability = null;
+
+        function registrationRetryDelay(response, attempt) {
+            const retryAfter = Number(response?.headers?.get('Retry-After'));
+            return retryAfter > 0
+                ? Math.min(retryAfter * 1000, 2000)
+                : 350 * (attempt + 1);
+        }
+
+        function registrationRateLimitMessage(response) {
+            const retryAfter = Number(response.headers.get('Retry-After'));
+            if (retryAfter > 0) {
+                return `Too many registration requests. Please wait ${retryAfter} seconds and try again. / Gaaffiin galmee baay'ateera. Maaloo sekondii ${retryAfter} eegaa irra deebi'aa yaalaa.`;
+            }
+            return registrationTrafficError;
+        }
+
+        async function fetchRegistrationStatus() {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 5000);
+                try {
+                    const response = await fetch('/api/public/registration-status', {
+                        cache: 'no-store',
+                        signal: controller.signal
+                    });
+                    if (![429, 503].includes(response.status) || attempt === 2) {
+                        return response;
+                    }
+                    if (response.body) await response.body.cancel().catch(() => {});
+                    await new Promise(resolve => setTimeout(resolve, registrationRetryDelay(response, attempt)));
+                } catch (err) {
+                    if (attempt === 2 || (err.name !== 'AbortError' && !(err instanceof TypeError))) {
+                        throw err;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+                } finally {
+                    clearTimeout(timeoutId);
+                }
+            }
+            throw new Error(registrationNetworkError);
+        }
 
         async function loadRegistrationAvailability() {
             const form = document.getElementById('registrationForm');
@@ -294,10 +336,13 @@
             const loginLink = document.getElementById('registrationLoginLink');
 
             try {
-                const response = await fetch('/api/public/registration-status', { cache: 'no-store' });
+                const response = await fetchRegistrationStatus();
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok || typeof data.registrationOpen !== 'boolean') {
-                    throw new Error(data.message || 'Registration availability could not be checked.');
+                    const message = [429, 503].includes(response.status)
+                        ? registrationTrafficError
+                        : data.message || 'Registration availability could not be checked.';
+                    throw new Error(message);
                 }
 
                 registrationAvailability = data.registrationOpen;
@@ -312,7 +357,9 @@
                 form.hidden = true;
             } catch (err) {
                 registrationAvailability = false;
-                noticeMessage.textContent = 'Registration availability could not be checked. Please try again later.';
+                noticeMessage.textContent = err.name === 'AbortError' || err instanceof TypeError
+                    ? registrationNetworkError
+                    : err.message || registrationNetworkError;
                 loginLink.hidden = false;
                 console.error('Registration status check failed:', err);
             }
@@ -341,7 +388,7 @@
             nextBtn.disabled = true;
             nextBtn.innerText = "Registering...";
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 20000);
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
 
             try {
                 const response = await fetch('/api/register-step1', {
@@ -356,7 +403,11 @@
                     return {};
                 });
                 if (!response.ok) {
-                    const errorMessage = result.message || `Registration failed (HTTP ${response.status}).`;
+                    const errorMessage = response.status === 429
+                        ? registrationRateLimitMessage(response)
+                        : response.status === 503
+                            ? registrationTrafficError
+                            : result.message || `Registration failed (HTTP ${response.status}).`;
                     throw new Error(errorMessage);
                 }
 

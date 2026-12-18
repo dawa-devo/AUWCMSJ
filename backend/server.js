@@ -20,6 +20,7 @@ const { ensureAdminAccount } = require('./utils/admin-account');
 const prisma = connectDatabase.prisma;
 const {
     createRawToken,
+    getBcryptRounds,
     hashToken,
     isStrongPassword,
     sanitizeUser,
@@ -108,8 +109,11 @@ app.get('/', (req, res, next) => {
 });
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '2h';
+const BCRYPT_ROUNDS = getBcryptRounds();
 const REGISTRATION_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_RESOURCE_FILE_SIZE = 25 * 1024 * 1024;
+const API_REQUEST_TIMEOUT_MS = 30000;
+const SITE_SETTING_CACHE_TTL_MS = 2000;
 const DEFAULT_CONTACT_EMAIL = 'auwcmsj@gmail.com';
 const DEFAULT_CONTACT_PHONE = '+251712363603';
 const DEFAULT_REGISTRATION_CLOSED_MESSAGE = 'Registration is currently closed by AUWCMSJ administration.';
@@ -131,6 +135,18 @@ const RESOURCE_FILE_TYPES = new Map([
     ['image/gif', ['.gif']],
     ['image/webp', ['.webp']]
 ]);
+
+app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    req.setTimeout(API_REQUEST_TIMEOUT_MS, () => {
+        if (res.headersSent || res.writableEnded) return;
+        res.status(504).json({
+            error: 'REQUEST_TIMEOUT',
+            message: 'The request took too long. Please try again.'
+        });
+    });
+    next();
+});
 
 app.use(express.json({ limit: '2mb' }));
 app.use(sanitizeRequest);
@@ -237,26 +253,99 @@ async function deleteCloudinaryResource(resource) {
     }
 }
 
-const loginLimiter = rateLimit({
+function createApiRateLimiter({ windowMs, max, message }) {
+    return rateLimit({
+        windowMs,
+        max,
+        standardHeaders: true,
+        legacyHeaders: false,
+        handler(req, res) {
+            const resetTime = req.rateLimit?.resetTime;
+            const retryAfterSeconds = resetTime instanceof Date
+                ? Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000))
+                : Math.max(1, Math.ceil(windowMs / 1000));
+            res.setHeader('Retry-After', String(retryAfterSeconds));
+            res.status(429).json({
+                error: 'RATE_LIMITED',
+                message,
+                retryAfterSeconds
+            });
+        }
+    });
+}
+
+const loginLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 10,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: 'Too many login attempts. Please try again later.' }
+    message: 'Too many login attempts. Please wait before trying again. / Yaalii seensaa baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
 });
 
-const registerLimiter = rateLimit({
+const registrationStartLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 400,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: 'Too many registration attempts. Please try again later.' }
+    max: 180,
+    message: 'Too many registration attempts. Please wait before trying again. / Yaaliin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
+});
+
+const registrationContinuationLimiter = createApiRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 360,
+    message: 'Too many registration requests. Please wait before trying again. / Gaaffiin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
+});
+
+const registrationStatusLimiter = createApiRateLimiter({
+    windowMs: 60 * 1000,
+    max: 120,
+    message: 'Registration status is being requested too often. Please try again shortly. / Haalli galmee yeroo gabaabaa keessatti baay\'inaan gaafate. Maaloo xiqqoo eegaa.'
 });
 
 const User = prisma.user;
 const ProgressEntry = prisma.progressEntry;
 const SiteSetting = prisma.siteSetting;
 const { authenticate, requireAdmin, requireActive, getJwtSecret } = createAuth(prisma);
+const siteSettingCache = globalThis.__auwcmSiteSettingCache ||
+    (globalThis.__auwcmSiteSettingCache = {
+        entries: new Map(),
+        inFlight: new Map(),
+        version: 0
+    });
+
+async function getSiteSettingValues(keys) {
+    const normalizedKeys = [...new Set(keys)].sort();
+    const cacheKey = normalizedKeys.join('\0');
+    const cached = siteSettingCache.entries.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.values;
+    }
+
+    const pending = siteSettingCache.inFlight.get(cacheKey);
+    if (pending) return pending;
+
+    const version = siteSettingCache.version;
+    const query = SiteSetting.findMany({
+        where: { key: { in: normalizedKeys } }
+    }).then((settings) => {
+        const values = new Map(settings.map((setting) => [setting.key, setting.value]));
+        if (siteSettingCache.version === version) {
+            siteSettingCache.entries.set(cacheKey, {
+                values,
+                expiresAt: Date.now() + SITE_SETTING_CACHE_TTL_MS
+            });
+        }
+        return values;
+    }).finally(() => {
+        if (siteSettingCache.inFlight.get(cacheKey) === query) {
+            siteSettingCache.inFlight.delete(cacheKey);
+        }
+    });
+    siteSettingCache.inFlight.set(cacheKey, query);
+    return query;
+}
+
+function invalidateSiteSettingCache() {
+    siteSettingCache.version += 1;
+    siteSettingCache.entries.clear();
+    siteSettingCache.inFlight.clear();
+}
 
 function buildAdminSettingsPayload(user) {
     const plain = user && typeof user.toObject === 'function' ? user.toObject() : { ...(user || {}) };
@@ -330,10 +419,7 @@ function toApiRecord(record) {
 }
 
 async function getRegistrationSettings() {
-    const settings = await SiteSetting.findMany({
-        where: { key: { in: ['registrationOpen', 'registrationClosedMessage'] } }
-    });
-    const values = new Map(settings.map((setting) => [setting.key, setting.value]));
+    const values = await getSiteSettingValues(['registrationOpen', 'registrationClosedMessage']);
     const openValue = values.get('registrationOpen');
     const closedMessage = values.get('registrationClosedMessage');
 
@@ -576,7 +662,7 @@ app.get('/api/resources', authenticate, requireActive, async (req, res) => {
     }
 });
 
-app.post('/api/register-step1', registerLimiter, async (req, res) => {
+app.post('/api/register-step1', registrationStartLimiter, async (req, res) => {
     try {
         const registrationSettings = await getRegistrationSettings();
         if (!registrationSettings.registrationOpen) {
@@ -624,7 +710,7 @@ app.post('/api/register-step1', registerLimiter, async (req, res) => {
     }
 });
 
-app.post('/api/register-step2', registerLimiter, async (req, res) => {
+app.post('/api/register-step2', registrationContinuationLimiter, async (req, res) => {
     console.info('[REGISTER STEP2] Request received');
     try {
         const registrationSettings = await getRegistrationSettings();
@@ -692,7 +778,7 @@ function cryptoRandomPassword() {
     return String(crypto.randomInt(10000, 100000));
 }
 
-app.post('/api/skills', async (req, res) => {
+app.post('/api/skills', registrationContinuationLimiter, async (req, res) => {
     try {
         const registrationSettings = await getRegistrationSettings();
         if (!registrationSettings.registrationOpen) {
@@ -890,7 +976,7 @@ app.put('/api/user/settings/password', authenticate, async (req, res) => {
         const updatedUser = await User.update({
             where: { id: user.id },
             data: {
-                password: await bcrypt.hash(newPassword, 12),
+                password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
                 tokenVersion: { increment: 1 }
             }
         });
@@ -1033,6 +1119,7 @@ app.put('/api/admin/settings/registration', authenticate, requireAdmin, async (r
                 create: { key: 'registrationClosedMessage', value: savedMessage }
             })
         ]);
+        invalidateSiteSettingCache();
         res.json({
             message: 'Registration settings saved successfully.',
             registrationOpen,
@@ -1044,7 +1131,7 @@ app.put('/api/admin/settings/registration', authenticate, requireAdmin, async (r
     }
 });
 
-app.get('/api/public/registration-status', async (req, res) => {
+app.get('/api/public/registration-status', registrationStatusLimiter, async (req, res) => {
     try {
         res.json(await getRegistrationSettings());
     } catch (err) {
@@ -1055,10 +1142,10 @@ app.get('/api/public/registration-status', async (req, res) => {
 
 app.get('/api/settings/contact', async (req, res) => {
     try {
-        const phoneSetting = await SiteSetting.findUnique({ where: { key: 'contactPhone' } });
+        const settings = await getSiteSettingValues(['contactPhone']);
         res.json({
             email: DEFAULT_CONTACT_EMAIL,
-            phone: phoneSetting?.value || DEFAULT_CONTACT_PHONE
+            phone: settings.get('contactPhone') || DEFAULT_CONTACT_PHONE
         });
     } catch (err) {
         console.error('Public contact settings load error:', err);
@@ -1068,10 +1155,7 @@ app.get('/api/settings/contact', async (req, res) => {
 
 app.get('/api/about', async (req, res) => {
     try {
-        const settings = await SiteSetting.findMany({
-            where: { key: { in: ABOUT_CONTENT_KEYS.map((key) => `about_${key}`) } }
-        });
-        const savedValues = new Map(settings.map((setting) => [setting.key, setting.value]));
+        const savedValues = await getSiteSettingValues(ABOUT_CONTENT_KEYS.map((key) => `about_${key}`));
         const about = Object.fromEntries(ABOUT_CONTENT_KEYS.map((key) => {
             const value = savedValues.get(`about_${key}`);
             return [key, typeof value === 'string' && value.trim() ? value : DEFAULT_ABOUT_CONTENT[key]];
@@ -1106,10 +1190,8 @@ app.put('/api/admin/about', authenticate, requireAdmin, async (req, res) => {
         }
 
         await prisma.$transaction(updates);
-        const settings = await SiteSetting.findMany({
-            where: { key: { in: ABOUT_CONTENT_KEYS.map((key) => `about_${key}`) } }
-        });
-        const savedValues = new Map(settings.map((setting) => [setting.key, setting.value]));
+        invalidateSiteSettingCache();
+        const savedValues = await getSiteSettingValues(ABOUT_CONTENT_KEYS.map((key) => `about_${key}`));
         const about = Object.fromEntries(ABOUT_CONTENT_KEYS.map((key) => {
             const value = savedValues.get(`about_${key}`);
             return [key, typeof value === 'string' && value.trim() ? value : DEFAULT_ABOUT_CONTENT[key]];
@@ -1136,6 +1218,7 @@ app.put('/api/admin/settings/contact', authenticate, requireAdmin, async (req, r
             update: { value: phone },
             create: { key: 'contactPhone', value: phone }
         });
+        invalidateSiteSettingCache();
         res.json({
             message: 'Contact information saved successfully.',
             contact: { email: DEFAULT_CONTACT_EMAIL, phone: setting.value }
@@ -1221,7 +1304,7 @@ app.put('/api/admin/settings/password', authenticate, requireAdmin, async (req, 
         const updatedUser = await User.update({
             where: { id: user.id },
             data: {
-                password: await bcrypt.hash(newPassword, 12),
+                password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
                 tokenVersion: { increment: 1 }
             }
         });
@@ -1369,7 +1452,7 @@ app.put('/api/user/change-password', authenticate, async (req, res) => {
         const updatedUser = await User.update({
             where: { id: user.id },
             data: {
-                password: await bcrypt.hash(newPassword, 12),
+                password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
                 tokenVersion: { increment: 1 }
             }
         });
@@ -1950,7 +2033,7 @@ app.post('/api/admin/add-student', authenticate, requireAdmin, async (req, res) 
             return res.status(400).json({ error: 'Student ID already exists.' });
         }
 
-        const hashedPassword = await bcrypt.hash(password, 12);
+        const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
         await User.create({
             data: {
                 studentId,
@@ -2190,7 +2273,7 @@ app.put('/api/admin/reset-password', authenticate, requireAdmin, async (req, res
         }
 
         const generatedPassword = cryptoRandomPassword();
-        const hashedPassword = await bcrypt.hash(generatedPassword, 12);
+        const hashedPassword = await bcrypt.hash(generatedPassword, BCRYPT_ROUNDS);
         const user = await User.update({
             where: { studentId },
             data: { password: hashedPassword, tokenVersion: { increment: 1 } },
@@ -2225,7 +2308,17 @@ app.put('/api/admin/spam-protection', authenticate, requireAdmin, (req, res) => 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     console.error('Unhandled Server Error:', err);
-    res.status(500).send('Backend runtime error: ' + err.message);
+    const status = Number(err.status);
+    const safeStatus = Number.isInteger(status) && status >= 400 && status < 500 ? status : 500;
+    const error = safeStatus === 413
+        ? 'PAYLOAD_TOO_LARGE'
+        : safeStatus === 400
+            ? 'INVALID_REQUEST'
+            : 'INTERNAL_SERVER_ERROR';
+    res.status(safeStatus).json({
+        error,
+        message: safeStatus === 500 ? 'An unexpected server error occurred.' : err.message
+    });
 });
 
 // Export app for Phusion Passenger

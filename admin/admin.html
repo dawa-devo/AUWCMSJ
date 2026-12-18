@@ -1983,6 +1983,12 @@
             const method = String(requestOptions.method || 'GET').toUpperCase();
             const maxAttempts = method === 'GET' ? 3 : 1;
             let lastError = null;
+            const retryDelay = (response, attempt) => {
+                const retryAfter = Number(response?.headers?.get('Retry-After'));
+                return retryAfter > 0
+                    ? Math.min(retryAfter * 1000, 2000)
+                    : 500 * (attempt + 1) + Math.random() * 250;
+            };
             for (const base of candidates) {
                 for (let attempt = 0; attempt < maxAttempts; attempt++) {
                     const controller = new AbortController();
@@ -1995,10 +2001,12 @@
                         }
                         if ([408, 429, 500, 502, 503, 504].includes(res.status) && attempt + 1 < maxAttempts) {
                             if (res.body) await res.body.cancel();
-                            await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1) + Math.random() * 250));
+                            await new Promise(resolve => setTimeout(resolve, retryDelay(res, attempt)));
                             continue;
                         }
-                        if ([408, 429, 500, 502, 503, 504].includes(res.status)) {
+                        if ([429, 503].includes(res.status)) {
+                            showNetworkNotice(adminTrafficError);
+                        } else if ([408, 500, 502, 504].includes(res.status)) {
                             showNetworkNotice(adminNetworkError);
                         }
                         return res;
@@ -2023,6 +2031,7 @@
         }
 
         const adminNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
+        const adminTrafficError = "Traffic is high. Please wait a moment and try again. / Tajaajilli baay'ateera. Maaloo xiqqoo eegaa irra deebi'aa yaalaa.";
 
         function showNetworkNotice(message) {
             let notice = document.getElementById('networkStatusNotice');

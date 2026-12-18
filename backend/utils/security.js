@@ -1,5 +1,15 @@
 const crypto = require('crypto');
 
+function getBcryptRounds(env = process.env) {
+    if (!env.BCRYPT_ROUNDS) return env.VERCEL ? 10 : 12;
+
+    const rounds = Number(env.BCRYPT_ROUNDS);
+    if (!Number.isInteger(rounds) || rounds < 10 || rounds > 12) {
+        throw new Error('BCRYPT_ROUNDS must be an integer between 10 and 12.');
+    }
+    return rounds;
+}
+
 function createRawToken(bytes = 32) {
     return crypto.randomBytes(bytes).toString('hex');
 }
@@ -53,6 +63,7 @@ function sanitizeRequest(req, _res, next) {
 module.exports = {
     createRawToken,
     hashToken,
+    getBcryptRounds,
     isStrongPassword,
     sanitizeUser,
     sanitizeRequest

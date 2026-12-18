@@ -225,7 +225,16 @@
 
     <script>
         const loginNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
+        const loginTrafficError = "Traffic is high. Please wait before trying again. / Tajaajilli baay'ateera. Maaloo yeroo muraasa booda irra deebi'aa yaalaa.";
         let loginRequestInProgress = false;
+
+        function loginTrafficMessage(response) {
+            const retryAfter = Number(response.headers.get('Retry-After'));
+            if (response.status === 429 && retryAfter > 0) {
+                return `Too many attempts. Please wait ${retryAfter} seconds and try again. / Yaalii baay'ateera. Maaloo sekondii ${retryAfter} eegaa irra deebi'aa yaalaa.`;
+            }
+            return loginTrafficError;
+        }
 
         // Password agarsiisuu fi dhoksuuf
         function togglePassword() {
@@ -270,7 +279,7 @@
                 let lastFetchErr = null;
                 for (const base of apiBases) {
                     const controller = new AbortController();
-                    requestTimeoutId = setTimeout(() => controller.abort(), 20000);
+                    requestTimeoutId = setTimeout(() => controller.abort(), 12000);
                     try {
                         res = await fetch(`${base}/api/login`, {
                             method: 'POST',
@@ -326,7 +335,9 @@
                 } else {
                     // Backend 'message' deebisa yoo ta'e data.message fayyadami
                     noticeBox.style.display = "block";
-                    noticeBox.innerText = data.message || data.error || "Login hin milkoofne!";
+                    noticeBox.innerText = [429, 503].includes(res.status)
+                        ? loginTrafficMessage(res)
+                        : data.message || data.error || "Login hin milkoofne!";
                 }
             } catch (error) {
                 console.error("Error:", error);

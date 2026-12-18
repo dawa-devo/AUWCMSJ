@@ -1842,6 +1842,7 @@
     <script>
 
         const dashboardNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
+        const dashboardTrafficError = "Traffic is high. Please wait a moment and try again. / Tajaajilli baay'ateera. Maaloo xiqqoo eegaa irra deebi'aa yaalaa.";
 
         function showNetworkNotice(message) {
             let notice = document.getElementById('networkStatusNotice');
@@ -2008,6 +2009,12 @@
             const method = String(requestOptions.method || 'GET').toUpperCase();
             const maxAttempts = method === 'GET' ? 3 : 1;
             let lastError = null;
+            const retryDelay = (response, attempt) => {
+                const retryAfter = Number(response?.headers?.get('Retry-After'));
+                return retryAfter > 0
+                    ? Math.min(retryAfter * 1000, 2000)
+                    : 500 * (attempt + 1) + Math.random() * 250;
+            };
             for (const base of candidates) {
                 for (let attempt = 0; attempt < maxAttempts; attempt++) {
                     const controller = new AbortController();
@@ -2020,8 +2027,11 @@
                         });
                         if ([408, 429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < maxAttempts) {
                             if (response.body) await response.body.cancel();
-                            await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1) + Math.random() * 250));
+                            await new Promise(resolve => setTimeout(resolve, retryDelay(response, attempt)));
                             continue;
+                        }
+                        if ([429, 503].includes(response.status)) {
+                            showNetworkNotice(dashboardTrafficError);
                         }
                         return response;
                     } catch (err) {
@@ -2424,7 +2434,10 @@
         }
 
         // ===== 5. PROGRESS =====
+        let progressSubmissionInFlight = false;
+
         async function submitToAdmin() {
+            if (progressSubmissionInFlight) return;
             const level = document.getElementById('levelSelect').value;
             const detail = document.getElementById('progressDetail').value.trim();
             const msg = document.getElementById('statusMsg');
@@ -2436,6 +2449,7 @@
                 return;
             }
 
+            progressSubmissionInFlight = true;
             try {
                 submitBtn.disabled = true;
                 submitBtn.innerText = "Sending...";
@@ -2446,7 +2460,11 @@
                 });
 
                 const data = await readApiResponse(res, 'Progress submission failed.');
-                if (!res.ok) throw new Error(data.message || 'Progress submission failed.');
+                if (!res.ok) {
+                    throw new Error([429, 503].includes(res.status)
+                        ? dashboardTrafficError
+                        : data.message || 'Progress submission failed.');
+                }
 
                 msg.style.color = "green";
                 msg.innerText = data.message || 'Progress submitted successfully.';
@@ -2457,6 +2475,7 @@
                 msg.style.color = "red";
                 msg.innerText = err.message || 'Progress submission failed. Please try again.';
             } finally {
+                progressSubmissionInFlight = false;
                 submitBtn.disabled = false;
                 submitBtn.innerText = "Send to Admin";
             }
@@ -2691,7 +2710,10 @@
             }
         }
 
+        let commentSubmissionInFlight = false;
+
         async function sendCommentToAdmin() {
+            if (commentSubmissionInFlight) return;
             const input = document.getElementById('adminCommentInput');
             const button = document.getElementById('sendCommentBtn');
             const statusEl = document.getElementById('commentStatus');
@@ -2707,6 +2729,7 @@
                 return;
             }
 
+            commentSubmissionInFlight = true;
             try {
                 button.disabled = true;
                 button.innerText = 'Sending...';
@@ -2717,7 +2740,11 @@
                     body: JSON.stringify({ content, studentName })
                 });
                 const data = await readApiResponse(res, 'Comment send failed.');
-                if (!res.ok) throw new Error(data.message || 'Comment send failed.');
+                if (!res.ok) {
+                    throw new Error([429, 503].includes(res.status)
+                        ? dashboardTrafficError
+                        : data.message || 'Comment send failed.');
+                }
 
                 statusEl.style.color = '#166534';
                 statusEl.innerText = data.message || 'Comment sent.';
@@ -2727,6 +2754,7 @@
                 statusEl.style.color = '#dc2626';
                 statusEl.innerText = err.message || 'Comment send failed.';
             } finally {
+                commentSubmissionInFlight = false;
                 button.disabled = false;
                 button.innerText = 'Send Comment';
             }

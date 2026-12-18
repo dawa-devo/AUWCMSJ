@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const { isStrongPassword } = require('./security');
+const { getBcryptRounds, isStrongPassword } = require('./security');
 
 async function ensureAdminAccount(prisma, env = process.env) {
     const adminId = String(env.ADMIN_ID || '').trim();
@@ -32,7 +32,7 @@ async function ensureAdminAccount(prisma, env = process.env) {
         return { created: false, skipped: false };
     }
 
-    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    const passwordHash = await bcrypt.hash(adminPassword, getBcryptRounds(env));
     try {
         await prisma.user.create({
             data: {
