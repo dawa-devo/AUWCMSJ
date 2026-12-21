@@ -32,9 +32,13 @@
                     <article class="digital-id-card digital-id-card-front" aria-label="Front of membership ID">
                         <header class="digital-id-card-header">
                             <img class="digital-id-card-logo" alt="AUWCMSJ emblem">
-                            <div>
+                            <div class="digital-id-card-brand">
                                 <h3>AMBO UNIVERSITY WOLISO CAMPUS</h3>
                                 <p>MUSLIM STUDENTS JEMA'A · AUWCMSJ</p>
+                            </div>
+                            <div class="digital-id-card-university-logo" role="img" aria-label="Ambo University monogram">
+                                <span class="digital-id-card-university-monogram">AU</span>
+                                <span class="digital-id-card-university-name">AMBO</span>
                             </div>
                         </header>
                         <div class="digital-id-front-content">
@@ -48,13 +52,11 @@
                                 <div class="digital-id-field"><span class="digital-id-field-label">Department</span><span class="digital-id-field-value" data-id-field="department"></span></div>
                                 <div class="digital-id-field"><span class="digital-id-field-label">Year of Entry</span><span class="digital-id-field-value" data-id-field="yearOfEntry"></span></div>
                                 <div class="digital-id-field"><span class="digital-id-field-label">Phone</span><span class="digital-id-field-value" data-id-field="phone"></span></div>
-                                <div class="digital-id-field"><span class="digital-id-field-label">Status</span><span class="digital-id-status-badge" data-id-status>INACTIVE</span></div>
                             </div>
                             <div class="digital-id-qr-area">
                                 <img class="digital-id-qr-image" alt="QR code for live membership verification">
                                 <span class="digital-id-qr-fallback">Verification QR unavailable</span>
                                 <span class="digital-id-qr-label">SCAN TO VERIFY</span>
-                                <span class="digital-id-verified-at" data-id-verified-at>Live status pending</span>
                             </div>
                         </div>
                     </article>
@@ -178,16 +180,6 @@
         svg.innerHTML = `<rect width="${x + 8}" height="50" fill="#fff"/>${bars.join('')}`;
     }
 
-    function displayStatus(dialog, status, verifiedAt) {
-        const active = String(status || '').toLowerCase() === 'active';
-        const badge = dialog.querySelector('[data-id-status]');
-        badge.textContent = active ? 'ACTIVE' : 'INACTIVE';
-        badge.classList.toggle('is-active', active);
-        dialog.querySelector('[data-id-verified-at]').textContent = verifiedAt
-            ? `LIVE · Checked ${new Date(verifiedAt).toLocaleTimeString()}`
-            : 'Live status pending';
-    }
-
     function populateDialog(dialog, member) {
         const studentId = String(member.studentId || member.universityId || '').trim();
         const fullName = String(member.fullName || member.name || '').trim();
@@ -204,7 +196,6 @@
         dialog.querySelector('.digital-id-card-logo').src = logoUrl;
         dialog.querySelector('.digital-id-stamp img').src = logoUrl;
         setPhoto(dialog, member.profilePic || member.photoUrl, fullName);
-        displayStatus(dialog, member.status, null);
 
         const year = String(member.yearOfEntry || '').match(/\b(?:19|20)\d{2}\b/);
         dialog.querySelector('[data-id-validity]').textContent = year
@@ -237,7 +228,10 @@
         if (!response.ok) {
             throw new Error(result.message || `Verification failed (HTTP ${response.status}).`);
         }
-        displayStatus(dialog, result.status, result.verifiedAt);
+        dialog.verification = {
+            status: result.status,
+            verifiedAt: result.verifiedAt
+        };
         if (result.photoUrl) setPhoto(dialog, result.photoUrl, result.fullName);
     }
 
@@ -253,7 +247,6 @@
         if (dialog.refreshTimer) clearInterval(dialog.refreshTimer);
 
         const updateLiveStatus = () => refreshStatus(dialog, studentId).catch((error) => {
-            dialog.querySelector('[data-id-verified-at]').textContent = 'Live verification unavailable';
             console.warn('Digital ID status could not be refreshed:', error);
         });
         updateLiveStatus();

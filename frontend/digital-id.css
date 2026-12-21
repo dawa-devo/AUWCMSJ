@@ -150,23 +150,50 @@
 
 .digital-id-card-header {
     z-index: 1;
-    display: flex;
+    display: grid;
+    grid-template-columns: clamp(34px, 8.2%, 54px) minmax(0, 1fr) clamp(34px, 8.2%, 54px);
     align-items: center;
     gap: 12px;
     min-height: 20%;
     padding-bottom: 2%;
     border-bottom: 1px solid rgba(238, 209, 128, 0.58);
     color: #f5d77f;
+    text-align: center;
 }
 
 .digital-id-card-logo {
-    width: clamp(34px, 8.2%, 54px);
-    height: clamp(34px, 8.2%, 54px);
+    width: 100%;
+    aspect-ratio: 1;
     flex: 0 0 auto;
     border: 2px solid #d9b654;
     border-radius: 50%;
     background: #fff;
     object-fit: cover;
+}
+
+.digital-id-card-university-logo {
+    display: grid;
+    width: 100%;
+    aspect-ratio: 1;
+    place-content: center;
+    border: 2px solid #d9b654;
+    border-radius: 50%;
+    color: #064e3b;
+    background: linear-gradient(145deg, #fff7da, #d9b654);
+    line-height: 1;
+}
+
+.digital-id-card-university-monogram {
+    font-size: clamp(12px, 2.5vw, 19px);
+    font-weight: 900;
+    letter-spacing: -0.08em;
+}
+
+.digital-id-card-university-name {
+    margin-top: 2px;
+    font-size: clamp(4px, 0.65vw, 6px);
+    font-weight: 900;
+    letter-spacing: 0.08em;
 }
 
 .digital-id-card-header h3 {
@@ -259,25 +286,6 @@
     font-weight: 800;
 }
 
-.digital-id-status-badge {
-    display: inline-block;
-    margin-top: 2px;
-    padding: 3px 7px;
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    border-radius: 999px;
-    color: #fff;
-    background: rgba(100, 116, 139, 0.45);
-    font-size: clamp(7px, 1vw, 9px);
-    font-weight: 800;
-    letter-spacing: 0.08em;
-}
-
-.digital-id-status-badge.is-active {
-    border-color: #86efac;
-    color: #dcfce7;
-    background: rgba(22, 101, 52, 0.62);
-}
-
 .digital-id-qr-area {
     display: flex;
     flex-direction: column;
@@ -315,11 +323,6 @@
     font-size: clamp(6px, 0.95vw, 8px);
     font-weight: 700;
     letter-spacing: 0.06em;
-}
-
-.digital-id-verified-at {
-    color: #d3e4d8;
-    font-size: clamp(5px, 0.75vw, 7px);
 }
 
 .digital-id-card-back {
@@ -526,6 +529,7 @@
     .digital-id-dialog-panel { padding: 12px; }
     .digital-id-card { border-radius: 11px; }
     .digital-id-card::before { inset: 4px; border-radius: 7px; }
+    .digital-id-card-header { grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 5px; }
     .digital-id-front-content { grid-template-columns: 17% minmax(0, 1fr) 19%; gap: 2%; }
     .digital-id-member-fields { gap: 2px; }
     .digital-id-qr-image { padding: 2px; }
@@ -605,8 +609,6 @@
     body.printing-digital-id .digital-id-field-label { font-size: 4.5pt; }
     body.printing-digital-id .digital-id-field-value { font-size: 6pt; }
     body.printing-digital-id .digital-id-member-fields .digital-id-field:first-child .digital-id-field-value { font-size: 7pt; }
-    body.printing-digital-id .digital-id-status-badge { font-size: 5pt; }
     body.printing-digital-id .digital-id-qr-label { font-size: 4.5pt; }
-    body.printing-digital-id .digital-id-verified-at { font-size: 4pt; }
     body.printing-digital-id .digital-id-barcode { height: 11mm; }
 }
