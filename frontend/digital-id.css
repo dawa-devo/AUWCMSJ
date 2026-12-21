@@ -1,0 +1,612 @@
+.digital-id-entry {
+    padding: 22px;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #ffffff, #f3f8f3);
+    box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+}
+
+.digital-id-launch-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.digital-id-launch-row p {
+    flex: 1 1 260px;
+    color: #475569;
+}
+
+.digital-id-open-button,
+.digital-id-action-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 9px;
+    background: #064e3b;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.digital-id-open-button:hover,
+.digital-id-action-button:hover {
+    background: #047857;
+}
+
+.digital-id-live-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #64748b;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+}
+
+.digital-id-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #94a3b8;
+}
+
+.digital-id-live-indicator.is-active .digital-id-live-dot {
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+    animation: digital-id-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes digital-id-pulse {
+    50% { box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); }
+}
+
+.digital-id-dialog {
+    width: min(920px, calc(100vw - 28px));
+    max-width: 920px;
+    max-height: calc(100dvh - 28px);
+    padding: 0;
+    overflow: auto;
+    border: 0;
+    border-radius: 18px;
+    color: #17251e;
+    background: #f8faf8;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+.digital-id-dialog::backdrop {
+    background: rgba(5, 25, 18, 0.72);
+    backdrop-filter: blur(3px);
+}
+
+.digital-id-dialog-panel {
+    padding: 22px;
+}
+
+.digital-id-dialog-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.digital-id-dialog-heading h2 {
+    color: #064e3b;
+    font-size: 1.2rem;
+}
+
+.digital-id-close-button {
+    width: 38px;
+    height: 38px;
+    border: 1px solid #d1d5db;
+    border-radius: 50%;
+    background: #fff;
+    color: #334155;
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.digital-id-print-sheet {
+    display: flex;
+    justify-content: center;
+}
+
+.digital-id-card {
+    position: relative;
+    display: none;
+    flex-direction: column;
+    width: min(640px, 100%);
+    aspect-ratio: 1.59;
+    overflow: hidden;
+    padding: 3.2%;
+    border: 2px solid #caa743;
+    border-radius: 18px;
+    color: #fff;
+    background:
+        radial-gradient(ellipse at 100% 100%, rgba(194, 154, 48, 0.24), transparent 48%),
+        linear-gradient(135deg, #064e3b 0%, #0b382c 72%, #092a22 100%);
+    box-shadow: 0 16px 35px rgba(5, 46, 35, 0.24);
+}
+
+.digital-id-dialog[data-active-side="front"] .digital-id-card-front,
+.digital-id-dialog[data-active-side="back"] .digital-id-card-back {
+    display: flex;
+}
+
+.digital-id-card::before {
+    position: absolute;
+    inset: 7px;
+    border: 1px solid rgba(233, 199, 105, 0.58);
+    border-radius: 12px;
+    content: "";
+    pointer-events: none;
+}
+
+.digital-id-card-header {
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 20%;
+    padding-bottom: 2%;
+    border-bottom: 1px solid rgba(238, 209, 128, 0.58);
+    color: #f5d77f;
+}
+
+.digital-id-card-logo {
+    width: clamp(34px, 8.2%, 54px);
+    height: clamp(34px, 8.2%, 54px);
+    flex: 0 0 auto;
+    border: 2px solid #d9b654;
+    border-radius: 50%;
+    background: #fff;
+    object-fit: cover;
+}
+
+.digital-id-card-header h3 {
+    color: #ffe39a;
+    font-size: clamp(9px, 1.8vw, 15px);
+    font-weight: 800;
+    letter-spacing: 0.075em;
+    line-height: 1.3;
+}
+
+.digital-id-card-header p {
+    margin-top: 3px;
+    color: #fff;
+    font-size: clamp(7px, 1.25vw, 10px);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.digital-id-front-content {
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 18% minmax(0, 1fr) 19%;
+    align-items: center;
+    gap: 3%;
+    min-height: 0;
+    flex: 1;
+    padding-top: 3%;
+}
+
+.digital-id-photo-frame {
+    width: 100%;
+    aspect-ratio: 0.78;
+    max-height: 100%;
+    overflow: hidden;
+    border: 2px solid #e2c15e;
+    border-radius: 8px;
+    background: #e8f3eb;
+}
+
+.digital-id-photo-frame img {
+    display: none;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.digital-id-photo-fallback {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    color: #064e3b;
+    font-size: clamp(18px, 4vw, 36px);
+    font-weight: 800;
+}
+
+.digital-id-member-fields {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.digital-id-field {
+    min-width: 0;
+    line-height: 1.12;
+}
+
+.digital-id-field-label {
+    display: block;
+    color: #e5c96f;
+    font-size: clamp(6px, 1vw, 8px);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.digital-id-field-value {
+    display: block;
+    overflow: hidden;
+    color: #fff;
+    font-size: clamp(8px, 1.35vw, 11px);
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.digital-id-member-fields .digital-id-field:first-child .digital-id-field-value {
+    color: #ffe39a;
+    font-size: clamp(10px, 1.75vw, 14px);
+    font-weight: 800;
+}
+
+.digital-id-status-badge {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 3px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(100, 116, 139, 0.45);
+    font-size: clamp(7px, 1vw, 9px);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.digital-id-status-badge.is-active {
+    border-color: #86efac;
+    color: #dcfce7;
+    background: rgba(22, 101, 52, 0.62);
+}
+
+.digital-id-qr-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    color: #f8e7ae;
+    text-align: center;
+}
+
+.digital-id-qr-image {
+    width: 100%;
+    max-width: 96px;
+    aspect-ratio: 1;
+    padding: 4px;
+    border-radius: 5px;
+    background: #fff;
+    object-fit: contain;
+}
+
+.digital-id-qr-fallback {
+    display: none;
+    width: 100%;
+    aspect-ratio: 1;
+    place-items: center;
+    padding: 4px;
+    border-radius: 5px;
+    color: #064e3b;
+    background: #fff;
+    font-size: 8px;
+}
+
+.digital-id-qr-label {
+    font-size: clamp(6px, 0.95vw, 8px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.digital-id-verified-at {
+    color: #d3e4d8;
+    font-size: clamp(5px, 0.75vw, 7px);
+}
+
+.digital-id-card-back {
+    align-items: center;
+    justify-content: space-around;
+    gap: 3%;
+    text-align: center;
+}
+
+.digital-id-stamp {
+    display: grid;
+    width: 35%;
+    aspect-ratio: 1;
+    place-items: center;
+    padding: 4%;
+    border: 2px solid #e1c15c;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 4px #064e3b, inset 0 0 0 5px rgba(225, 193, 92, 0.8);
+}
+
+.digital-id-stamp img {
+    width: 72%;
+    height: 72%;
+    border-radius: 50%;
+    background: #fff;
+    object-fit: contain;
+}
+
+.digital-id-stamp-label {
+    color: #ffe39a;
+    font-size: clamp(6px, 1.1vw, 9px);
+    font-weight: 800;
+    letter-spacing: 0.11em;
+}
+
+.digital-id-return-notice {
+    color: #fff;
+    font-size: clamp(9px, 1.65vw, 14px);
+    font-weight: 700;
+}
+
+.digital-id-validity {
+    margin-top: 7px;
+    color: #f1d782;
+    font-size: clamp(7px, 1.15vw, 10px);
+    font-weight: 700;
+}
+
+.digital-id-barcode-wrap {
+    width: 92%;
+    padding: 2% 3%;
+    border-radius: 5px;
+    background: #fff;
+}
+
+.digital-id-barcode {
+    display: block;
+    width: 100%;
+    height: 42px;
+}
+
+.digital-id-barcode-text {
+    display: block;
+    overflow: hidden;
+    margin-top: 2px;
+    color: #111827;
+    font: 9px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+    letter-spacing: 0.12em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.digital-id-side-controls {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 16px 0;
+}
+
+.digital-id-side-button {
+    min-height: 38px;
+    padding: 8px 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #334155;
+    background: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.digital-id-side-button[aria-pressed="true"] {
+    border-color: #064e3b;
+    color: #fff;
+    background: #064e3b;
+}
+
+.digital-id-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.digital-id-action-button.secondary {
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    background: #fff;
+}
+
+.digital-id-action-button.secondary:hover {
+    background: #f1f5f9;
+}
+
+.digital-id-verification-page {
+    display: grid;
+    min-height: 100vh;
+    padding: 24px;
+    place-items: center;
+    background: radial-gradient(circle at top, #e6f3ea, #f8fafc 62%);
+    font-family: "Segoe UI", Tahoma, sans-serif;
+}
+
+.digital-id-verification-card {
+    width: min(520px, 100%);
+    padding: 30px;
+    border: 1px solid #dce8dd;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 18px 50px rgba(6, 78, 59, 0.12);
+}
+
+.digital-id-verification-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+    color: #064e3b;
+}
+
+.digital-id-verification-brand img {
+    width: 64px;
+    height: 64px;
+    border: 2px solid #d8b755;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.digital-id-verification-brand h1 {
+    font-size: 1rem;
+    line-height: 1.4;
+}
+
+.digital-id-verification-result {
+    padding: 18px;
+    border-radius: 14px;
+    background: #f8faf8;
+}
+
+.digital-id-verification-result h2 {
+    margin-bottom: 6px;
+    color: #064e3b;
+    font-size: 1.1rem;
+}
+
+.digital-id-verification-result p {
+    color: #475569;
+    line-height: 1.55;
+}
+
+.digital-id-verification-status {
+    display: inline-block;
+    margin: 12px 0;
+    padding: 7px 12px;
+    border-radius: 999px;
+    color: #991b1b;
+    background: #fee2e2;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.digital-id-verification-status.is-active {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.digital-id-verification-photo {
+    display: none;
+    width: 84px;
+    height: 100px;
+    margin-bottom: 12px;
+    border: 2px solid #d8b755;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
+.digital-id-verification-time {
+    margin-top: 18px;
+    color: #64748b;
+    font-size: 0.78rem;
+}
+
+@media (max-width: 480px) {
+    .digital-id-entry { padding: 16px; }
+    .digital-id-dialog-panel { padding: 12px; }
+    .digital-id-card { border-radius: 11px; }
+    .digital-id-card::before { inset: 4px; border-radius: 7px; }
+    .digital-id-front-content { grid-template-columns: 17% minmax(0, 1fr) 19%; gap: 2%; }
+    .digital-id-member-fields { gap: 2px; }
+    .digital-id-qr-image { padding: 2px; }
+    .digital-id-card-back { gap: 2%; }
+    .digital-id-verification-page { padding: 14px; }
+    .digital-id-verification-card { padding: 20px; }
+}
+
+@media (max-height: 650px) and (min-width: 560px) {
+    .digital-id-dialog-panel { padding: 12px; }
+    .digital-id-dialog-heading { margin-bottom: 8px; }
+    .digital-id-card { width: min(480px, 100%); }
+    .digital-id-side-controls { margin: 8px 0; }
+}
+
+@media print {
+    body.printing-digital-id {
+        display: block !important;
+        min-height: 0 !important;
+        background: #fff !important;
+    }
+
+    body.printing-digital-id > *:not(.digital-id-dialog) {
+        display: none !important;
+    }
+
+    body.printing-digital-id .digital-id-dialog[open] {
+        position: static !important;
+        display: block !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: none !important;
+        overflow: visible !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+    }
+
+    body.printing-digital-id .digital-id-dialog-panel {
+        padding: 0 !important;
+    }
+
+    body.printing-digital-id .digital-id-dialog-heading,
+    body.printing-digital-id .digital-id-side-controls,
+    body.printing-digital-id .digital-id-dialog-actions {
+        display: none !important;
+    }
+
+    body.printing-digital-id .digital-id-print-sheet {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 7mm;
+    }
+
+    body.printing-digital-id .digital-id-card {
+        display: flex !important;
+        flex: 0 0 auto;
+        width: 85.6mm !important;
+        height: 53.98mm !important;
+        aspect-ratio: auto !important;
+        padding: 3mm !important;
+        border-radius: 2mm !important;
+        box-shadow: none !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    body.printing-digital-id .digital-id-card::before {
+        inset: 1mm;
+        border-radius: 1.5mm;
+    }
+
+    body.printing-digital-id .digital-id-card-header h3 { font-size: 8pt; }
+    body.printing-digital-id .digital-id-card-header p { font-size: 5.5pt; }
+    body.printing-digital-id .digital-id-field-label { font-size: 4.5pt; }
+    body.printing-digital-id .digital-id-field-value { font-size: 6pt; }
+    body.printing-digital-id .digital-id-member-fields .digital-id-field:first-child .digital-id-field-value { font-size: 7pt; }
+    body.printing-digital-id .digital-id-status-badge { font-size: 5pt; }
+    body.printing-digital-id .digital-id-qr-label { font-size: 4.5pt; }
+    body.printing-digital-id .digital-id-verified-at { font-size: 4pt; }
+    body.printing-digital-id .digital-id-barcode { height: 11mm; }
+}

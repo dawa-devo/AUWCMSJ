@@ -19,6 +19,7 @@
     </script>
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="/frontend/digital-id.css">
     <style>
         /* --- 1. MODERN DESIGN --- */
         * {
@@ -1970,6 +1971,7 @@
             </div>
         </div>
     </div>
+    <script src="/frontend/digital-id.js"></script>
     <script>
         async function fetchWithApiFallback(path, options = {}) {
             const token = sessionStorage.getItem('token') || '';
@@ -2865,6 +2867,10 @@
                         data-user-id="${safeTableText(user._id)}" onclick="openEditStudent(this.dataset.userId)">
                         <i class="fa fa-edit" aria-hidden="true"></i> Edit
                     </button>
+                    <button type="button" class="btn btn-export" aria-label="View or print ID for ${safeTableText(displayName)}"
+                        data-user-id="${safeTableText(user._id)}" onclick="openAdminDigitalId(this.dataset.userId)">
+                        <i class="fa fa-id-card" aria-hidden="true"></i> View / Print ID
+                    </button>
                     <button type="button" class="btn btn-primary" title="Generate a new 5-digit password" aria-label="Reset password for ${safeTableText(displayName)}" onclick="resetStudentPasswordByAdmin(decodeURIComponent('${actionId}'), this)">
                         <i class="fa fa-key"></i> Reset Password
                     </button>
@@ -2882,6 +2888,15 @@
                 <td><span class="badge ${statusClass}">${safeTableText(status)}</span></td>
             `;
             return row;
+        }
+
+        function openAdminDigitalId(userId) {
+            const user = adminUsersById.get(String(userId || ''));
+            if (!user) {
+                alert('Member details are not available. Refresh the member list and try again.');
+                return;
+            }
+            window.AUWCMSJDigitalId.open(user);
         }
 
         async function loadStudents() {
@@ -3751,6 +3766,7 @@
                     const role = String(member.role || 'student').trim().toLowerCase();
                     const registrationDate = member.createdAt ? new Date(member.createdAt).toLocaleDateString() : '---';
                     const actionId = encodeURIComponent(String(displayId));
+                    if (member._id) adminUsersById.set(String(member._id), member);
 
                     list.innerHTML += `
                 <tr>
@@ -3771,6 +3787,10 @@
                             <i class="fa fa-unlock"></i>
                         </button>
                         ` : ''}
+                        <button type="button" class="btn btn-export" aria-label="View or print ID for ${safeTableText(displayName)}"
+                            data-user-id="${safeTableText(member._id)}" onclick="openAdminDigitalId(this.dataset.userId)">
+                            <i class="fa fa-id-card" aria-hidden="true"></i> View / Print ID
+                        </button>
                         <button type="button" class="btn btn-danger" title="Delete member" onclick="deleteStudent(decodeURIComponent('${actionId}'))">
                             <i class="fa fa-trash"></i> Delete
                         </button>

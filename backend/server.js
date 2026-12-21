@@ -11,6 +11,7 @@ const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const QRCode = require('qrcode');
 const multer = require('multer');
 const { v2: cloudinary } = require('cloudinary');
 
@@ -296,6 +297,12 @@ const registrationStatusLimiter = createApiRateLimiter({
     windowMs: 60 * 1000,
     max: 120,
     message: 'Registration status is being requested too often. Please try again shortly. / Haalli galmee yeroo gabaabaa keessatti baay\'inaan gaafate. Maaloo xiqqoo eegaa.'
+});
+
+const publicVerificationLimiter = createApiRateLimiter({
+    windowMs: 60 * 1000,
+    max: 120,
+    message: 'ID verification is being requested too often. Please try again shortly.'
 });
 
 const User = prisma.user;
@@ -863,7 +870,10 @@ app.get('/api/user/me', authenticate, async (req, res) => {
         const select = req.query.view === 'admin'
             ? { id: true, role: true, status: true }
             : req.query.view === 'dashboard'
-                ? { id: true, name: true, studentId: true, profilePic: true, role: true, status: true }
+                ? {
+                    id: true, name: true, studentId: true, profilePic: true, role: true,
+                    status: true, department: true, yearOfEntry: true, phone: true
+                }
                 : {
                     id: true, name: true, studentId: true, profilePic: true, role: true,
                     status: true, profile: true, preferences: true, department: true,
@@ -1137,6 +1147,70 @@ app.get('/api/public/registration-status', registrationStatusLimiter, async (req
     } catch (err) {
         console.error('Public registration status load error:', err);
         res.status(500).json({ message: 'Registration status could not be loaded.' });
+    }
+});
+
+app.get('/api/public/verify-id/:studentId', publicVerificationLimiter, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const studentId = String(req.params.studentId || '').trim();
+    if (!studentId || studentId.length > 80) {
+        return res.status(404).json({ message: 'Member ID was not found.' });
+    }
+
+    try {
+        const user = await User.findUnique({
+            where: { studentId },
+            select: {
+                studentId: true,
+                name: true,
+                department: true,
+                yearOfEntry: true,
+                status: true,
+                profilePic: true
+            }
+        });
+        if (!user) {
+            return res.status(404).json({ message: 'Member ID was not found.' });
+        }
+
+        return res.json({
+            studentId: user.studentId,
+            fullName: user.name,
+            department: user.department,
+            yearOfEntry: user.yearOfEntry,
+            status: user.status === 'active' ? 'ACTIVE' : 'INACTIVE',
+            photoUrl: user.profilePic || '',
+            verifiedAt: new Date().toISOString()
+        });
+    } catch (err) {
+        console.error('Public ID verification error:', err);
+        return res.status(500).json({ message: 'ID verification could not be completed.' });
+    }
+});
+
+app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const studentId = String(req.query.studentId || '').trim();
+    if (!studentId || studentId.length > 80) {
+        return res.status(400).json({ message: 'A valid member ID is required.' });
+    }
+
+    try {
+        const verificationUrl = new URL(
+            '/verify-id.html',
+            process.env.PUBLIC_SITE_URL || 'https://auwcmsj.com.et'
+        );
+        verificationUrl.searchParams.set('studentId', studentId);
+        const image = await QRCode.toBuffer(verificationUrl.toString(), {
+            type: 'png',
+            errorCorrectionLevel: 'M',
+            margin: 2,
+            width: 320
+        });
+        return res.type('png').send(image);
+    } catch (err) {
+        console.error('Digital ID QR generation error:', err);
+        return res.status(500).json({ message: 'The ID verification QR code could not be generated.' });
     }
 });
 

@@ -22,6 +22,7 @@
     </script>
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="/frontend/digital-id.css">
     <style>
         /* --- 1. GLOBAL STYLES --- */
         * {
@@ -1581,6 +1582,7 @@
         <ul class="nav-links">
             <li><a href="#about" onclick="toggleSidebar()"><i class="fas fa-info-circle"></i> <span>About
                         Jemae</span></a></li>
+            <li><a href="#digitalId" onclick="toggleSidebar()"><i class="fas fa-id-card"></i> <span>Digital ID</span></a></li>
             <li><a href="#prayer" onclick="toggleSidebar()"><i class="fas fa-clock"></i> <span>Prayer Times</span></a>
             </li>
             <li><a href="#library" onclick="toggleSidebar()"><i class="fas fa-book"></i> <span>Digital
@@ -1601,6 +1603,21 @@
             style="background: #fff9c4; padding: 15px; border-left: 5px solid #fbc02d; margin-bottom: 20px; border-radius: 8px; font-weight: bold; color: #333; line-height: 1.5;">
             No announcements available at this time.
         </div>
+        <section id="digitalId" class="section digital-id-entry">
+            <div class="section-header">
+                <h1>Digital ID Card</h1>
+            </div>
+            <div class="digital-id-launch-row">
+                <p>View, print, or save your AUWCMSJ membership card as a PDF.</p>
+                <button type="button" class="digital-id-open-button" onclick="showMyDigitalId()">
+                    <i class="fas fa-id-card" aria-hidden="true"></i> View Digital ID
+                </button>
+                <span id="digitalIdLiveIndicator" class="digital-id-live-indicator" role="status" aria-live="polite">
+                    <span class="digital-id-live-dot" aria-hidden="true"></span>
+                    <span>Checking live membership status...</span>
+                </span>
+            </div>
+        </section>
         <section id="about" class="section about-section">
             <div class="section-header">
                 <h1>About AUWCMSJ</h1>
@@ -1839,6 +1856,7 @@
             <p>© 2026 AUWCMSJ | Developed by AUWCMSJ DEVELOPERS | All Rights Reserved.</p>
         </div>
     </footer>
+    <script src="/frontend/digital-id.js"></script>
     <script>
 
         const dashboardNetworkError = "Your connection is slow or unavailable. Check your internet and try again. / Intarneetiin suuta jira ykn hin hojjetu. Maaloo ilaalaa irra deebi'aa yaalaa.";
@@ -2104,6 +2122,9 @@
             }
         }
 
+        let currentDigitalIdMember = null;
+        let digitalIdStatusRefreshTimer = null;
+
         window.addEventListener("DOMContentLoaded", async () => {
             loadContactInfo();
             loadAboutContent();
@@ -2146,6 +2167,10 @@
             }
 
             loadMyProfile(user);
+            currentDigitalIdMember = user;
+            refreshDashboardDigitalIdStatus();
+            if (digitalIdStatusRefreshTimer) clearInterval(digitalIdStatusRefreshTimer);
+            digitalIdStatusRefreshTimer = setInterval(refreshDashboardDigitalIdStatus, 60 * 1000);
             loadNews();
             loadResources();
             loadStats();
@@ -2177,6 +2202,37 @@
                 });
             }
         });
+
+        function showMyDigitalId() {
+            if (!currentDigitalIdMember || !window.AUWCMSJDigitalId) return;
+            window.AUWCMSJDigitalId.open(currentDigitalIdMember);
+        }
+
+        async function refreshDashboardDigitalIdStatus() {
+            const indicator = document.getElementById('digitalIdLiveIndicator');
+            if (!indicator || !currentDigitalIdMember?.studentId) return;
+
+            try {
+                const response = await fetchWithApiFallback(
+                    `/api/public/verify-id/${encodeURIComponent(currentDigitalIdMember.studentId)}`,
+                    { cache: 'no-store' }
+                );
+                const verification = await readApiResponse(response, 'Membership status could not be checked.');
+                if (!response.ok) {
+                    throw new Error(verification.message || 'Membership status could not be checked.');
+                }
+
+                const status = verification.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
+                const checkedAt = new Date(verification.verifiedAt).toLocaleTimeString();
+                indicator.classList.toggle('is-active', status === 'ACTIVE');
+                indicator.querySelector('span:last-child').textContent =
+                    `${status === 'ACTIVE' ? 'LIVE' : 'STATUS'} · ${status} · Checked ${checkedAt}`;
+            } catch (error) {
+                indicator.classList.remove('is-active');
+                indicator.querySelector('span:last-child').textContent = 'Live membership status unavailable';
+                console.warn('Live membership status could not be refreshed:', error);
+            }
+        }
 
 
         // ===== 2. USER =====

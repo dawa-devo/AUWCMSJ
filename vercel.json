@@ -38,6 +38,10 @@
             "destination": "/frontend/userdashboard.html"
         },
         {
+            "source": "/verify-id.html",
+            "destination": "/frontend/verify-id.html"
+        },
+        {
             "source": "/skill.html",
             "destination": "/frontend/skill.html"
         },

@@ -17,7 +17,8 @@
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
     "nodemailer": "^8.0.5",
-    "prisma": "^6.19.0"
+    "prisma": "^6.19.0",
+    "qrcode": "^1.5.4"
   },
   "name": "dashbaord",
   "version": "1.0.0",

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>AUWCMSJ Membership Verification</title>
+    <link rel="icon" type="image/jpeg" href="/frontend/logo.jpg">
+    <link rel="stylesheet" href="/frontend/digital-id.css">
+</head>
+<body class="digital-id-verification-page">
+    <main class="digital-id-verification-card">
+        <header class="digital-id-verification-brand">
+            <img src="/frontend/logo.jpg" alt="AUWCMSJ emblem">
+            <h1>AMBO UNIVERSITY WOLISO CAMPUS<br>MUSLIM STUDENTS JEMA'A</h1>
+        </header>
+        <section class="digital-id-verification-result" aria-live="polite">
+            <h2 id="verificationHeading">Checking membership...</h2>
+            <p id="verificationMessage">Please wait while this ID is verified.</p>
+            <div id="verificationDetails" hidden>
+                <img id="verificationPhoto" class="digital-id-verification-photo" alt="Member profile photo">
+                <p><strong>Full Name:</strong> <span id="verificationName"></span></p>
+                <p><strong>Student ID:</strong> <span id="verificationStudentId"></span></p>
+                <p><strong>Department:</strong> <span id="verificationDepartment"></span></p>
+                <p><strong>Year of Entry:</strong> <span id="verificationYear"></span></p>
+                <span id="verificationStatus" class="digital-id-verification-status"></span>
+                <p id="verificationTime" class="digital-id-verification-time"></p>
+            </div>
+        </section>
+    </main>
+    <script src="/frontend/verify-id.js"></script>
+</body>
+</html>
