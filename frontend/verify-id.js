@@ -1,74 +1,83 @@
 function safePhotoUrl(value) {
     const source = String(value || '').trim();
-    if (/^data:image\/(?:png|jpe?g|webp);base64,/i.test(source)) return source;
+    if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(source)) return source;
     try {
         const url = new URL(source, window.location.origin);
         return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
-    } catch {
-        return '';
-    }
+    } catch { return ''; }
+}
+
+function renderMemberDetails(member, isLive) {
+    const heading = document.getElementById('verificationHeading');
+    const message = document.getElementById('verificationMessage');
+    const badge = document.getElementById('verificationMembershipBadge');
+    const details = document.getElementById('verificationDetails');
+    const values = {
+        verificationName: member.fullName || member.name || '',
+        verificationStudentId: member.studentId || '',
+        verificationDepartment: member.department || '',
+        verificationYear: member.yearOfEntry || member.year || ''
+    };
+    const hasDetails = Object.values(values).some(Boolean) || Boolean(member.phone);
+    if (!hasDetails) return false;
+    heading.textContent = 'Member of AUWCMSJ';
+    message.textContent = isLive ? 'Live membership record verified.' : 'Member details from the ID QR code.';
+    badge.hidden = false;
+    Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value || '—'; });
+    const status = document.getElementById('verificationStatus');
+    status.textContent = 'Member of AUWCMSJ';
+    status.classList.remove('is-active');
+    const time = document.getElementById('verificationTime');
+    time.textContent = isLive && member.verifiedAt ? `Verified live at ${new Date(member.verifiedAt).toLocaleString()}` : '';
+    const photo = document.getElementById('verificationPhoto');
+    const photoUrl = safePhotoUrl(member.photoUrl);
+    if (photoUrl) { photo.src = photoUrl; photo.style.display = 'block'; photo.onerror = () => { photo.style.display = 'none'; }; }
+    details.hidden = false;
+    return true;
 }
 
 async function verifyMemberId() {
     const params = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#\??/, ''));
-    const studentId = (params.get('studentId') || params.get('id') || params.get('code') ||
-        hashParams.get('studentId') || hashParams.get('id') || hashParams.get('code') || '').trim();
+    const getParam = (name) => params.get(name) || hashParams.get(name) || '';
+    const studentId = (getParam('studentId') || getParam('id') || getParam('code')).trim();
+    const fallback = {
+        studentId,
+        fullName: getParam('fullName') || getParam('name'),
+        department: getParam('department'),
+        year: getParam('year'),
+        phone: getParam('phone'),
+        status: 'Member of AUWCMSJ'
+    };
     const heading = document.getElementById('verificationHeading');
     const message = document.getElementById('verificationMessage');
     const debug = document.getElementById('verificationDebug');
     if (!studentId) {
-        heading.textContent = 'ID not provided';
-        message.textContent = 'Open the verification link printed on the AUWCMSJ membership card.';
+        if (!renderMemberDetails(fallback, false)) {
+            heading.textContent = 'ID not found';
+            message.textContent = 'No member ID or details were provided.';
+        }
         debug.hidden = false;
         debug.textContent = 'Requested ID: (missing) · HTTP 400';
         return;
     }
-
     try {
-        const response = await fetch(`/api/public/verify-id?studentId=${encodeURIComponent(studentId)}`, {
-            cache: 'no-store',
-            headers: { 'Cache-Control': 'no-cache' }
-        });
+        const response = await fetch(`/api/public/verify-id?studentId=${encodeURIComponent(studentId)}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
         const result = await response.json().catch(() => ({}));
         debug.hidden = false;
         debug.textContent = `Requested ID: ${studentId} · HTTP ${response.status}`;
-        if (response.status === 404) {
+        if (response.ok && renderMemberDetails(result, true)) return;
+        if (!renderMemberDetails(fallback, false)) {
             heading.textContent = 'ID not found';
-            message.textContent = result.message || `No AUWCMSJ member record matches “${studentId}” (HTTP 404).`;
-            return;
+            message.textContent = `No member details were available for ${studentId} (HTTP ${response.status}).`;
         }
-        if (!response.ok) {
-            throw new Error(result.message || `Verification failed (HTTP ${response.status}).`);
-        }
-
-        heading.textContent = result.status === 'ACTIVE' ? 'Membership verified' : 'Membership inactive';
-        message.textContent = result.status === 'ACTIVE'
-            ? 'This student ID matches an active AUWCMSJ member.'
-            : 'This student ID matches a member record, but the membership is currently inactive.';
-        document.getElementById('verificationName').textContent = result.fullName || '—';
-        document.getElementById('verificationStudentId').textContent = result.studentId || '—';
-        document.getElementById('verificationDepartment').textContent = result.department || '—';
-        document.getElementById('verificationYear').textContent = result.yearOfEntry || '—';
-        const status = document.getElementById('verificationStatus');
-        status.textContent = result.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
-        status.classList.toggle('is-active', result.status === 'ACTIVE');
-        const verifiedAt = result.verifiedAt ? new Date(result.verifiedAt) : null;
-        document.getElementById('verificationTime').textContent = verifiedAt && !Number.isNaN(verifiedAt.getTime())
-            ? `Verified live at ${verifiedAt.toLocaleString()}`
-            : 'Verification time unavailable';
-
-        const photo = document.getElementById('verificationPhoto');
-        const photoUrl = safePhotoUrl(result.photoUrl);
-        if (photoUrl) {
-            photo.src = photoUrl;
-            photo.style.display = 'block';
-            photo.onerror = () => { photo.style.display = 'none'; };
-        }
-        document.getElementById('verificationDetails').hidden = false;
     } catch (error) {
-        heading.textContent = 'Verification unavailable';
-        message.textContent = `${error.message || 'Membership status could not be checked. Please try again later.'} Requested ID: ${studentId}.`;
+        debug.hidden = false;
+        debug.textContent = `Requested ID: ${studentId} · API unavailable`;
+        if (!renderMemberDetails(fallback, false)) {
+            heading.textContent = 'ID not found';
+            message.textContent = `No member details were available for ${studentId}. ${error.message || ''}`;
+        }
     }
 }
 

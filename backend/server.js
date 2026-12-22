@@ -1207,6 +1207,11 @@ app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
             process.env.PUBLIC_SITE_URL || 'https://auwcmsj.com.et'
         );
         verificationUrl.searchParams.set('studentId', studentId);
+        for (const key of ['fullName', 'department', 'year', 'phone']) {
+            const value = String(req.query[key] || '').trim();
+            if (value) verificationUrl.searchParams.set(key, value.slice(0, key === 'fullName' ? 160 : key === 'department' ? 120 : 40));
+        }
+        verificationUrl.searchParams.set('status', 'Member of AUWCMSJ');
         const image = await QRCode.toBuffer(verificationUrl.toString(), {
             type: 'png',
             errorCorrectionLevel: 'M',
