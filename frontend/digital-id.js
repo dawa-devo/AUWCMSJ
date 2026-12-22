@@ -30,6 +30,7 @@
                 </div>
                 <div class="digital-id-print-sheet">
                     <article class="digital-id-card digital-id-card-front" aria-label="Front of membership ID">
+                        <span class="digital-id-print-side-label">FRONT SIDE</span>
                         <header class="digital-id-card-header">
                             <img class="digital-id-card-logo" alt="AUWCMSJ emblem">
                             <div class="digital-id-card-brand">
@@ -38,7 +39,7 @@
                             </div>
                             <div class="digital-id-card-university-logo" role="img" aria-label="Ambo University monogram">
                                 <span class="digital-id-card-university-monogram">AU</span>
-                                <span class="digital-id-card-university-name">AMBO</span>
+                                <span class="digital-id-card-university-name">AMBO UNIVERSITY</span>
                             </div>
                         </header>
                         <div class="digital-id-front-content">
@@ -61,6 +62,7 @@
                         </div>
                     </article>
                     <article class="digital-id-card digital-id-card-back" aria-label="Back of membership ID">
+                        <span class="digital-id-print-side-label">BACK SIDE</span>
                         <div class="digital-id-stamp">
                             <img alt="AUWCMSJ official emblem">
                             <span class="digital-id-stamp-label">AUWCMSJ · OFFICIAL</span>
