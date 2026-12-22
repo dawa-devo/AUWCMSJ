@@ -18,15 +18,17 @@ function renderMemberDetails(member, isLive) {
         verificationDepartment: member.department || '',
         verificationYear: member.yearOfEntry || member.year || ''
     };
-    const hasDetails = Object.values(values).some(Boolean) || Boolean(member.phone);
+    const hasDetails = Object.values(values).some(Boolean) || Boolean(member.phone || member.status);
     if (!hasDetails) return false;
     heading.textContent = 'Member of AUWCMSJ';
     message.textContent = isLive ? 'Live membership record verified.' : 'Member details from the ID QR code.';
     badge.hidden = false;
     Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value || '—'; });
     const status = document.getElementById('verificationStatus');
-    status.textContent = 'Member of AUWCMSJ';
+    status.textContent = member.status || 'Member of AUWCMSJ';
     status.classList.remove('is-active');
+    const phone = document.getElementById('verificationPhone');
+    if (phone) phone.textContent = member.phone || '—';
     const time = document.getElementById('verificationTime');
     time.textContent = isLive && member.verifiedAt ? `Verified live at ${new Date(member.verifiedAt).toLocaleString()}` : '';
     const photo = document.getElementById('verificationPhoto');
@@ -47,7 +49,7 @@ async function verifyMemberId() {
         department: getParam('department'),
         year: getParam('year'),
         phone: getParam('phone'),
-        status: 'Member of AUWCMSJ'
+        status: getParam('status') || 'Member of AUWCMSJ'
     };
     const heading = document.getElementById('verificationHeading');
     const message = document.getElementById('verificationMessage');
