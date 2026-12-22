@@ -146,8 +146,11 @@
             fallback.style.display = 'grid';
             return;
         }
-        fallback.style.display = 'none';
-        image.style.display = 'block';
+        image.onload = () => {
+            image.style.display = 'block';
+            fallback.style.display = 'none';
+        };
+        image.crossOrigin = 'anonymous';
         image.src = source;
     }
 
@@ -258,9 +261,11 @@
     function printCard() {
         const dialog = document.getElementById(dialogId);
         if (!dialog?.open) return;
+        dialog.dataset.printBothSides = 'true';
         document.body.classList.add('printing-digital-id');
         window.addEventListener('afterprint', () => {
             document.body.classList.remove('printing-digital-id');
+            delete dialog.dataset.printBothSides;
         }, { once: true });
         window.print();
     }

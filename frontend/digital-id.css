@@ -581,9 +581,10 @@
 
     body.printing-digital-id .digital-id-print-sheet {
         display: flex !important;
+        flex-direction: column !important;
         align-items: center;
         justify-content: center;
-        gap: 7mm;
+        gap: 4mm;
     }
 
     body.printing-digital-id .digital-id-card {
@@ -597,6 +598,13 @@
         box-shadow: none !important;
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
+    }
+
+    body.printing-digital-id .digital-id-card-front,
+    body.printing-digital-id .digital-id-card-back {
+        display: flex !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
     }
 
     body.printing-digital-id .digital-id-card::before {
