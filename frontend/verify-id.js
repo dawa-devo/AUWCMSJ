@@ -21,7 +21,7 @@ async function verifyMemberId() {
     }
 
     try {
-        const response = await fetch(`/api/public/verify-id/${encodeURIComponent(studentId)}`, {
+        const response = await fetch(`/api/public/verify-id?studentId=${encodeURIComponent(studentId)}`, {
             cache: 'no-store',
             headers: { 'Cache-Control': 'no-cache' }
         });

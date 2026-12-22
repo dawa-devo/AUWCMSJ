@@ -1150,11 +1150,17 @@ app.get('/api/public/registration-status', registrationStatusLimiter, async (req
     }
 });
 
-app.get('/api/public/verify-id/:studentId', publicVerificationLimiter, async (req, res) => {
+const verifyPublicMemberId = async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const studentId = String(req.params.studentId || '').trim();
+    let routeStudentId = '';
+    try {
+        routeStudentId = req.params.studentId ? decodeURIComponent(req.params.studentId) : '';
+    } catch {
+        return res.status(400).json({ message: 'Member ID contains invalid URL encoding.' });
+    }
+    const studentId = String(req.query.studentId || routeStudentId || '').trim();
     if (!studentId || studentId.length > 80) {
-        return res.status(404).json({ message: 'Member ID was not found.' });
+        return res.status(400).json({ message: 'A valid member ID is required.' });
     }
 
     try {
@@ -1186,7 +1192,10 @@ app.get('/api/public/verify-id/:studentId', publicVerificationLimiter, async (re
         console.error('Public ID verification error:', err);
         return res.status(500).json({ message: 'ID verification could not be completed.' });
     }
-});
+};
+
+app.get('/api/public/verify-id', publicVerificationLimiter, verifyPublicMemberId);
+app.get('/api/public/verify-id/:studentId', publicVerificationLimiter, verifyPublicMemberId);
 
 app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
