@@ -1816,7 +1816,7 @@ app.get('/api/admin/students', authenticate, requireAdmin, async (req, res) => {
             where: buildAdminStudentFilters(req.query),
             orderBy: { createdAt: 'desc' },
             select: {
-                id: true, studentId: true, name: true, gender: true, department: true, yearOfEntry: true,
+                id: true, studentId: true, name: true, gender: true, profilePic: true, department: true, yearOfEntry: true,
                 phone: true, role: true, status: true, eName: true, ePhone: true, eRel: true,
                 fName: true, fPhone: true, fRel: true, academicSkill: true,
                 spiritualSkill: true, contribution: true, createdAt: true

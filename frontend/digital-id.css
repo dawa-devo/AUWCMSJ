@@ -247,10 +247,11 @@
 }
 
 .digital-id-photo-frame img {
-    display: none;
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center top;
 }
 
 .digital-id-photo-fallback {

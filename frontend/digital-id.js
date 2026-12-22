@@ -122,9 +122,10 @@
 
     function safePhotoUrl(value) {
         const photoUrl = String(value || '').trim();
-        if (/^data:image\/(?:png|jpe?g|webp);base64,/i.test(photoUrl)) return photoUrl;
+        if (/^(?:data:image\/[a-z0-9.+-]+;base64,|blob:)/i.test(photoUrl)) return photoUrl;
         try {
-            const url = new URL(photoUrl, window.location.origin);
+            const relativePath = /^(?:\.\.\/|\.\/)?(?:frontend\/|uploads\/)/i.test(photoUrl);
+            const url = new URL(photoUrl, relativePath ? `${window.location.origin}/` : window.location.href);
             return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
         } catch {
             return '';
@@ -140,6 +141,10 @@
         const image = dialog.querySelector('.digital-id-member-photo');
         const fallback = dialog.querySelector('.digital-id-photo-fallback');
         fallback.textContent = getInitials(fullName);
+        image.onload = () => {
+            image.style.display = 'block';
+            fallback.style.display = 'none';
+        };
         image.onerror = () => {
             image.style.display = 'none';
             fallback.style.display = 'grid';
@@ -151,11 +156,10 @@
             fallback.style.display = 'grid';
             return;
         }
-        image.onload = () => {
-            image.style.display = 'block';
-            fallback.style.display = 'none';
-        };
-        image.crossOrigin = 'anonymous';
+        image.removeAttribute('crossorigin');
+        if (!source.startsWith('data:') && !source.startsWith('blob:') && new URL(source).origin !== window.location.origin) {
+            image.crossOrigin = 'anonymous';
+        }
         image.src = source;
     }
 
@@ -214,7 +218,7 @@
             else universityFallback.hidden = false;
         };
         universityImage.src = logoCandidates[logoCandidateIndex];
-        setPhoto(dialog, member.profilePic || member.photoUrl, fullName);
+        setPhoto(dialog, member.profilePic || member.photoUrl || member.profilePhoto || member.avatar || member.image || member.photo, fullName);
 
         const year = String(member.yearOfEntry || '').match(/\b(?:19|20)\d{2}\b/);
         dialog.querySelector('[data-id-validity]').textContent = year
