@@ -38,8 +38,11 @@
                                 <p>MUSLIM STUDENTS JEMA'A · AUWCMSJ</p>
                             </div>
                             <div class="digital-id-card-university-logo" role="img" aria-label="Ambo University monogram">
+                                <img class="digital-id-card-university-image" alt="Ambo University logo">
+                                <span class="digital-id-card-university-fallback">
                                 <span class="digital-id-card-university-monogram">AU</span>
                                 <span class="digital-id-card-university-name">AMBO UNIVERSITY</span>
+                                </span>
                             </div>
                         </header>
                         <div class="digital-id-front-content">
@@ -200,6 +203,17 @@
         });
         dialog.querySelector('.digital-id-card-logo').src = logoUrl;
         dialog.querySelector('.digital-id-stamp img').src = logoUrl;
+        const universityImage = dialog.querySelector('.digital-id-card-university-image');
+        const universityFallback = dialog.querySelector('.digital-id-card-university-fallback');
+        const logoCandidates = ['/frontend/ambo.png?v=20261223-card-redesign-4', 'ambo.png?v=20261223-card-redesign-4'];
+        let logoCandidateIndex = 0;
+        universityImage.onload = () => { universityFallback.hidden = true; };
+        universityImage.onerror = () => {
+            logoCandidateIndex += 1;
+            if (logoCandidateIndex < logoCandidates.length) universityImage.src = logoCandidates[logoCandidateIndex];
+            else universityFallback.hidden = false;
+        };
+        universityImage.src = logoCandidates[logoCandidateIndex];
         setPhoto(dialog, member.profilePic || member.photoUrl, fullName);
 
         const year = String(member.yearOfEntry || '').match(/\b(?:19|20)\d{2}\b/);
