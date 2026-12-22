@@ -205,7 +205,7 @@
         dialog.querySelector('.digital-id-stamp img').src = logoUrl;
         const universityImage = dialog.querySelector('.digital-id-card-university-image');
         const universityFallback = dialog.querySelector('.digital-id-card-university-fallback');
-        const logoCandidates = ['/frontend/ambo.png?v=20261223-card-redesign-4', 'ambo.png?v=20261223-card-redesign-4'];
+        const logoCandidates = ['/frontend/ambo.png?v=20261223-card-redesign-5', 'ambo.png?v=20261223-card-redesign-5'];
         let logoCandidateIndex = 0;
         universityImage.onload = () => { universityFallback.hidden = true; };
         universityImage.onerror = () => {
