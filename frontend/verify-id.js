@@ -11,12 +11,17 @@ function safePhotoUrl(value) {
 
 async function verifyMemberId() {
     const params = new URLSearchParams(window.location.search);
-    const studentId = (params.get('studentId') || '').trim();
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\??/, ''));
+    const studentId = (params.get('studentId') || params.get('id') || params.get('code') ||
+        hashParams.get('studentId') || hashParams.get('id') || hashParams.get('code') || '').trim();
     const heading = document.getElementById('verificationHeading');
     const message = document.getElementById('verificationMessage');
+    const debug = document.getElementById('verificationDebug');
     if (!studentId) {
         heading.textContent = 'ID not provided';
         message.textContent = 'Open the verification link printed on the AUWCMSJ membership card.';
+        debug.hidden = false;
+        debug.textContent = 'Requested ID: (missing) · HTTP 400';
         return;
     }
 
@@ -26,9 +31,11 @@ async function verifyMemberId() {
             headers: { 'Cache-Control': 'no-cache' }
         });
         const result = await response.json().catch(() => ({}));
+        debug.hidden = false;
+        debug.textContent = `Requested ID: ${studentId} · HTTP ${response.status}`;
         if (response.status === 404) {
             heading.textContent = 'ID not found';
-            message.textContent = 'No AUWCMSJ member record matches this student ID.';
+            message.textContent = result.message || `No AUWCMSJ member record matches “${studentId}” (HTTP 404).`;
             return;
         }
         if (!response.ok) {
@@ -61,7 +68,7 @@ async function verifyMemberId() {
         document.getElementById('verificationDetails').hidden = false;
     } catch (error) {
         heading.textContent = 'Verification unavailable';
-        message.textContent = error.message || 'Membership status could not be checked. Please try again later.';
+        message.textContent = `${error.message || 'Membership status could not be checked. Please try again later.'} Requested ID: ${studentId}.`;
     }
 }
 

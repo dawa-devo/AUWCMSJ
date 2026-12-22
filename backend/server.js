@@ -1164,17 +1164,14 @@ const verifyPublicMemberId = async (req, res) => {
     }
 
     try {
-        const user = await User.findUnique({
-            where: { studentId },
-            select: {
-                studentId: true,
-                name: true,
-                department: true,
-                yearOfEntry: true,
-                status: true,
-                profilePic: true
-            }
-        });
+        const rows = await prisma.$queryRaw`
+            SELECT studentId, name, department, yearOfEntry, status, profilePic
+            FROM User
+            WHERE LOWER(TRIM(studentId)) = LOWER(${studentId})
+               OR LOWER(TRIM(_id)) = LOWER(${studentId})
+            LIMIT 1
+        `;
+        const user = rows[0] || null;
         if (!user) {
             return res.status(404).json({ message: 'Member ID was not found.' });
         }
