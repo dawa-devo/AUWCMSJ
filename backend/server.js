@@ -1262,16 +1262,12 @@ app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
             const value = String(req.query[key] || '').trim();
             if (value) verificationUrl.searchParams.set(key, value);
         }
-        for (const key of ['fullName', 'department', 'year', 'phone']) {
-            const value = String(req.query[key] || '').trim();
-            if (value) verificationUrl.searchParams.set(key, value.slice(0, key === 'fullName' ? 160 : key === 'department' ? 120 : 40));
-        }
-        verificationUrl.searchParams.set('status', 'Member of AUWCMSJ');
         const image = await QRCode.toBuffer(verificationUrl.toString(), {
             type: 'png',
             errorCorrectionLevel: 'M',
-            margin: 2,
-            width: 320
+            margin: 4,
+            width: 512,
+            color: { dark: '#000000', light: '#ffffff' }
         });
         return res.type('png').send(image);
     } catch (err) {

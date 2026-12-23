@@ -239,14 +239,7 @@
             qrImage.style.display = 'none';
             qrFallback.style.display = 'grid';
         };
-        const qrParams = new URLSearchParams({
-            studentId,
-            fullName: String(member.fullName || member.name || '').slice(0, 160),
-            department: String(member.department || '').slice(0, 120),
-            year: String(member.yearOfEntry || '').slice(0, 20),
-            phone: String(member.phone || '').slice(0, 40),
-            status: 'Member of AUWCMSJ'
-        });
+        const qrParams = new URLSearchParams({ studentId });
         const qrToken = sessionStorage.getItem('token') || '';
         if (qrToken) {
             try {

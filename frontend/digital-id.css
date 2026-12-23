@@ -647,6 +647,8 @@
     body.printing-digital-id .digital-id-field-value { font-size: 6pt; }
     body.printing-digital-id .digital-id-member-fields .digital-id-field:first-child .digital-id-field-value { font-size: 7pt; }
     body.printing-digital-id .digital-id-qr-label { font-size: 4.5pt; }
+    body.printing-digital-id .digital-id-qr-area { padding: 1.5mm; background: #ffffff !important; }
+    body.printing-digital-id .digital-id-qr-image { width: 20mm; height: 20mm; max-width: none; padding: 2mm; background: #ffffff !important; image-rendering: pixelated; }
     body.printing-digital-id .digital-id-barcode { height: 11mm; }
 }
 
@@ -704,8 +706,9 @@
 .digital-id-member-fields { gap: 6px; }
 .digital-id-field-label { color: #55705c; letter-spacing: .04em; }
 .digital-id-field-value, .digital-id-member-fields .digital-id-field:first-child .digital-id-field-value { color: #153b29; }
-.digital-id-qr-area { position: relative; padding: 7px; border: 1px solid #d9c77e; border-radius: 8px; color: #166534; background: rgba(255,255,255,.8); }
+.digital-id-qr-area { position: relative; padding: 8px; border: 1px solid #d9c77e; border-radius: 8px; color: #166534; background: #ffffff; }
 .digital-id-qr-area::before { position: absolute; inset: 3px; border: 1px solid rgba(22,101,52,.25); border-radius: 5px; content: ""; pointer-events: none; }
+.digital-id-qr-image { width: 100%; max-width: 128px; padding: 8px; border-radius: 0; background: #ffffff; image-rendering: pixelated; }
 .digital-id-card-back {
     color: #fff; border-color: #c5a64a; background-color: #146c3a;
     background-image: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 12px, rgba(255,255,255,.06) 13px 14px, transparent 15px 27px), linear-gradient(135deg,#146c3a,#0f5132);
