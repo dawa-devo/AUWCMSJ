@@ -72,7 +72,6 @@
                         </div>
                         <div>
                             <p class="digital-id-return-notice">If found, please return to AUWCMSJ Office</p>
-                            <p class="digital-id-validity" data-id-validity></p>
                         </div>
                         <div class="digital-id-barcode-wrap">
                             <svg class="digital-id-barcode" role="img" aria-label="Member ID barcode"></svg>
@@ -221,9 +220,6 @@
         setPhoto(dialog, member.profilePic || member.photoUrl || member.profilePhoto || member.avatar || member.image || member.photo, fullName);
 
         const year = String(member.yearOfEntry || '').match(/\b(?:19|20)\d{2}\b/);
-        dialog.querySelector('[data-id-validity]').textContent = year
-            ? `VALIDITY: ${year[0]} – ${Number(year[0]) + 4}`
-            : 'VALIDITY: Four years from year of entry';
 
         const barcodeText = dialog.querySelector('[data-id-barcode-text]');
         barcodeText.textContent = studentId || '—';
