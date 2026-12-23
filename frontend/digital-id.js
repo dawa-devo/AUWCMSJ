@@ -250,6 +250,7 @@
                 console.warn('Signed ID QR payload unavailable; showing an unverified preview QR.', error);
             }
         }
+        qrParams.set('_', String(Date.now()));
         qrImage.src = `/api/public/id-qr?${qrParams.toString()}`;
     }
 
@@ -269,13 +270,13 @@
         if (result.photoUrl) setPhoto(dialog, result.photoUrl, result.fullName);
     }
 
-    function open(member) {
+    async function open(member, shouldPrint = false) {
         const studentId = String(member?.studentId || member?.universityId || '').trim();
         if (!studentId) throw new Error('A student ID is required to display this card.');
 
         const dialog = getDialog();
         const cardMember = { ...member, studentId };
-        populateDialog(dialog, cardMember);
+        const populated = populateDialog(dialog, cardMember);
         setSide(dialog, 'front');
         if (!dialog.open) dialog.showModal();
         if (dialog.refreshTimer) clearInterval(dialog.refreshTimer);
@@ -287,6 +288,12 @@
         dialog.refreshTimer = setInterval(() => {
             if (dialog.open) updateLiveStatus();
         }, 60 * 1000);
+        if (shouldPrint) {
+            await populated;
+            printCard();
+        } else {
+            populated.catch(error => console.warn('Digital ID card details could not be refreshed:', error));
+        }
     }
 
     function printCard() {

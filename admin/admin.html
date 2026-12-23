@@ -19,7 +19,7 @@
     </script>
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/frontend/digital-id.css?v=20261223-qr-print-2">
+    <link rel="stylesheet" href="/frontend/digital-id.css?v=20261223-qr-print-3">
     <style>
         @media print {
             @page { margin: 0; }
@@ -102,6 +102,36 @@
             transition: 0.3s;
             margin-bottom: 5px;
         }
+
+        .digital-id-manager-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+            gap: 16px;
+            margin-top: 18px;
+        }
+
+        .digital-id-manager-member {
+            display: grid;
+            grid-template-columns: 58px minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            padding: 15px;
+            border: 1px solid #d1d5db;
+            border-radius: 10px;
+            background: var(--card-bg, #fff);
+        }
+
+        .digital-id-manager-member img {
+            width: 58px;
+            height: 68px;
+            object-fit: cover;
+            border-radius: 6px;
+            background: #e5e7eb;
+        }
+
+        .digital-id-manager-member h4 { margin-bottom: 4px; overflow-wrap: anywhere; }
+        .digital-id-manager-member p { margin: 2px 0; color: #64748b; font-size: 13px; overflow-wrap: anywhere; }
+        .digital-id-manager-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 
         .nav-item:hover {
             background: rgba(255, 255, 255, 0.1);
@@ -1061,11 +1091,22 @@
         <div class="nav-item" onclick="toggleDarkMode()"><i class="fa fa-moon"></i> Dark Mode</div>
         <div class="nav-item" onclick="toggleManageResources(); toggleMenu();"><i class="fa fa-folder-open"></i> Manage
             Resources</div>
+        <div class="nav-item" onclick="showDigitalIdManager(); toggleMenu();"><i class="fa fa-id-card"></i> Download &amp; Edit Digital ID</div>
         <div class="nav-item" style="margin-top: 50px;" onclick="logout()"><i class="fa fa-sign-out-alt"></i> Logout
         </div>
     </div>
 
     <div class="main">
+        <section id="digitalIdManagerSection" class="card" style="display:none;">
+            <h3><i class="fa fa-id-card"></i> Download &amp; Edit Digital ID</h3>
+            <p id="digitalIdManagerStatus" class="settings-status" role="status" aria-live="polite"></p>
+            <div class="search-wrapper" style="max-width:620px; margin-top:12px;">
+                <i class="fa fa-search" aria-hidden="true"></i>
+                <input id="digitalIdManagerSearch" class="search-bar" type="search"
+                    placeholder="Search name, student ID, department, or year" oninput="filterDigitalIdMembers()">
+            </div>
+            <div id="digitalIdManagerList" class="digital-id-manager-grid"></div>
+        </section>
         <div class="stats-grid dashboard-stats">
             <div class="stat-card metric-total">
                 <h3>Total Students</h3>
@@ -1976,7 +2017,7 @@
             </div>
         </div>
     </div>
-    <script src="/frontend/digital-id.js?v=20261223-qr-print-2"></script>
+    <script src="/frontend/digital-id.js?v=20261223-qr-print-3"></script>
     <script>
         async function fetchWithApiFallback(path, options = {}) {
             const token = sessionStorage.getItem('token') || '';
@@ -2904,6 +2945,15 @@
             window.AUWCMSJDigitalId.open(user);
         }
 
+        function downloadAdminDigitalId(userId) {
+            const user = adminUsersById.get(String(userId || ''));
+            if (!user) {
+                showResourceToast('Member details are not available. Refresh the list and try again.', 'error');
+                return;
+            }
+            window.AUWCMSJDigitalId.open(user, true);
+        }
+
         async function loadStudents() {
             try {
                 const [res, statsResult] = await Promise.all([
@@ -3055,6 +3105,9 @@
                 showResourceToast('User information updated successfully.');
                 await loadStudents();
                 searchTable();
+                if (document.getElementById('digitalIdManagerSection').style.display !== 'none') {
+                    await loadDigitalIdMembers();
+                }
             } catch (error) {
                 console.error('User update failed:', error);
                 message.textContent = error.message || 'User information could not be updated.';
@@ -3609,12 +3662,81 @@
             document.getElementById('commentsSection').style.display = 'none';
             document.getElementById('roleAccessSection').style.display = 'none';
             document.getElementById('adminMessagesSection').style.display = 'none';
+            document.getElementById('digitalIdManagerSection').style.display = 'none';
 
             // Load all members data
             loadAllMembers(1);
 
             // Scroll to the section
             document.getElementById('allMembersSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        async function showDigitalIdManager() {
+            ['allMembersSection', 'departmentsSection', 'addUserSection', 'uploadSection', 'manageResourcesCard',
+                'commentsSection', 'roleAccessSection', 'adminMessagesSection', 'userTable'].forEach(id => {
+                const section = document.getElementById(id);
+                if (section) section.style.display = 'none';
+            });
+            const section = document.getElementById('digitalIdManagerSection');
+            section.style.display = 'block';
+            document.getElementById('digitalIdManagerSearch').value = '';
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            await loadDigitalIdMembers();
+        }
+
+        async function loadDigitalIdMembers() {
+            const status = document.getElementById('digitalIdManagerStatus');
+            const list = document.getElementById('digitalIdManagerList');
+            status.textContent = 'Loading registered members...';
+            list.innerHTML = '';
+            try {
+                const response = await fetchWithApiFallback('/api/admin/students');
+                const members = await readApiResponse(response, 'Member list returned an invalid response.');
+                if (!response.ok) throw new Error(members.message || 'Members could not be loaded.');
+                if (!Array.isArray(members)) throw new Error('Member list response was not a JSON array.');
+                adminUsersById = new Map(members.filter(member => member?._id)
+                    .map(member => [String(member._id), member]));
+                window.digitalIdManagerMembers = members;
+                renderDigitalIdMembers(members);
+                status.textContent = `${members.length} registered member${members.length === 1 ? '' : 's'} loaded.`;
+            } catch (error) {
+                status.textContent = error.message || 'Members could not be loaded.';
+                list.innerHTML = '';
+            }
+        }
+
+        function filterDigitalIdMembers() {
+            const query = document.getElementById('digitalIdManagerSearch').value.trim().toLowerCase();
+            const members = window.digitalIdManagerMembers || [];
+            const filtered = members.filter(member => [member.fullName, member.name, member.studentId, member.universityId,
+                member.department, member.yearOfEntry].some(value => String(value || '').toLowerCase().includes(query)));
+            renderDigitalIdMembers(filtered);
+            document.getElementById('digitalIdManagerStatus').textContent = `${filtered.length} of ${members.length} members shown.`;
+        }
+
+        function renderDigitalIdMembers(members) {
+            const list = document.getElementById('digitalIdManagerList');
+            if (!members.length) {
+                list.innerHTML = '<p>No registered members match this search.</p>';
+                return;
+            }
+            list.innerHTML = members.map(member => {
+                const userId = safeTableText(member._id || '');
+                const name = safeTableText(member.fullName || member.name || 'Unnamed member');
+                const studentId = safeTableText(member.studentId || member.universityId || '—');
+                const photo = member.profilePic || member.photoUrl || member.profilePhoto || member.avatar || member.image || member.photo;
+                const photoMarkup = photo
+                    ? `<img src="${safeTableText(photo)}" alt="${name} profile photo" onerror="this.replaceWith(Object.assign(document.createElement('span'), {textContent:'No photo'}))">`
+                    : '<span style="width:58px;height:68px;display:grid;place-items:center;background:#e5e7eb;border-radius:6px;font-size:11px;text-align:center;">No photo</span>';
+                return `<article class="digital-id-manager-member">
+                    ${photoMarkup}
+                    <div><h4>${name}</h4><p>${studentId}</p><p>${safeTableText(member.department || 'Department unavailable')} · ${safeTableText(member.yearOfEntry || 'Year unavailable')}</p></div>
+                    <div class="digital-id-manager-actions">
+                        <button type="button" class="btn btn-export" data-user-id="${userId}" onclick="openEditStudent(this.dataset.userId)"><i class="fa fa-edit"></i> Edit ID</button>
+                        <button type="button" class="btn btn-primary" data-user-id="${userId}" onclick="downloadAdminDigitalId(this.dataset.userId)"><i class="fa fa-download"></i> Download ID</button>
+                    </div>
+                </article>`;
+            }).join('');
         }
 
         function showDepartments() {
