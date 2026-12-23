@@ -309,6 +309,22 @@ const User = prisma.user;
 const ProgressEntry = prisma.progressEntry;
 const SiteSetting = prisma.siteSetting;
 const { authenticate, requireAdmin, requireActive, getJwtSecret } = createAuth(prisma);
+const QR_SIGNING_SECRET = String(process.env.QR_SIGNING_SECRET || '').trim() || (() => {
+    console.warn('QR_SIGNING_SECRET is unset; using an unsafe development-only fallback. Configure it before production.');
+    return process.env.NODE_ENV === 'production' ? crypto.randomBytes(32).toString('hex') : 'auw-cmsj-development-only-qr-signing-secret';
+})();
+function signQrPayload(payload) {
+    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.createHmac('sha256', QR_SIGNING_SECRET).update(encoded).digest('base64url');
+    return { payload: encoded, sig };
+}
+function verifyQrSignature(payload, sig) {
+    if (typeof payload !== 'string' || typeof sig !== 'string') return false;
+    const expected = crypto.createHmac('sha256', QR_SIGNING_SECRET).update(payload).digest();
+    let supplied;
+    try { supplied = Buffer.from(sig, 'base64url'); } catch { return false; }
+    return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+}
 const siteSettingCache = globalThis.__auwcmSiteSettingCache ||
     (globalThis.__auwcmSiteSettingCache = {
         entries: new Map(),
@@ -1150,6 +1166,23 @@ app.get('/api/public/registration-status', registrationStatusLimiter, async (req
     }
 });
 
+app.get('/api/id-qr-payload', authenticate, requireAdmin, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const studentId = String(req.query.studentId || '').trim();
+    if (!studentId || studentId.length > 80) return res.status(400).json({ message: 'A valid member ID is required.' });
+    try {
+        const rows = await prisma.$queryRaw`SELECT studentId, status FROM User WHERE LOWER(TRIM(studentId)) = LOWER(${studentId}) OR LOWER(TRIM(_id)) = LOWER(${studentId}) LIMIT 1`;
+        const user = rows[0];
+        if (!user) return res.status(404).json({ message: 'Member ID was not found.' });
+        const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+        const signed = signQrPayload({ studentId: user.studentId, expiresAt, cardVersion: 1 });
+        return res.json({ ...signed, expiresAt, cardVersion: 1 });
+    } catch (err) {
+        console.error('Signed ID payload generation error:', err);
+        return res.status(500).json({ message: 'A signed ID payload could not be generated.' });
+    }
+});
+
 const verifyPublicMemberId = async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     let routeStudentId = '';
@@ -1158,7 +1191,20 @@ const verifyPublicMemberId = async (req, res) => {
     } catch {
         return res.status(400).json({ message: 'Member ID contains invalid URL encoding.' });
     }
-    const studentId = String(req.query.studentId || routeStudentId || '').trim();
+    let studentId = String(req.query.studentId || routeStudentId || '').trim();
+    let signatureReason = 'invalid_signature';
+    const hasSignature = Boolean(req.query.sig || req.query.payload);
+    if (hasSignature) {
+        try {
+            const encoded = String(req.query.payload || '');
+            const signature = String(req.query.sig || '');
+            if (!verifyQrSignature(encoded, signature)) return res.status(200).json({ verified: false, reason: 'invalid_signature' });
+            const signedPayload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+            if (!signedPayload || typeof signedPayload.studentId !== 'string') return res.json({ verified: false, reason: 'invalid_signature' });
+            if (String(signedPayload.studentId).trim() !== studentId) return res.json({ verified: false, reason: 'invalid_signature' });
+            if (!Number.isFinite(Date.parse(signedPayload.expiresAt)) || Date.parse(signedPayload.expiresAt) <= Date.now()) return res.json({ verified: false, reason: 'expired' });
+        } catch { return res.json({ verified: false, reason: 'invalid_signature' }); }
+    }
     if (!studentId || studentId.length > 80) {
         return res.status(400).json({ message: 'A valid member ID is required.' });
     }
@@ -1173,10 +1219,14 @@ const verifyPublicMemberId = async (req, res) => {
         `;
         const user = rows[0] || null;
         if (!user) {
-            return res.status(404).json({ message: 'Member ID was not found.' });
+            return res.status(200).json({ verified: false, reason: 'not_found' });
         }
 
+        if (hasSignature && user.status !== 'active') return res.json({ verified: false, reason: 'revoked' });
+
         return res.json({
+            verified: hasSignature,
+            reason: hasSignature ? 'valid' : signatureReason,
             studentId: user.studentId,
             fullName: user.name,
             department: user.department,
@@ -1193,6 +1243,7 @@ const verifyPublicMemberId = async (req, res) => {
 
 app.get('/api/public/verify-id', publicVerificationLimiter, verifyPublicMemberId);
 app.get('/api/public/verify-id/:studentId', publicVerificationLimiter, verifyPublicMemberId);
+app.get('/api/verify-id', publicVerificationLimiter, verifyPublicMemberId);
 
 app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -1207,6 +1258,10 @@ app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
             process.env.PUBLIC_SITE_URL || 'https://auwcmsj.com.et'
         );
         verificationUrl.searchParams.set('studentId', studentId);
+        for (const key of ['payload', 'sig']) {
+            const value = String(req.query[key] || '').trim();
+            if (value) verificationUrl.searchParams.set(key, value);
+        }
         for (const key of ['fullName', 'department', 'year', 'phone']) {
             const value = String(req.query[key] || '').trim();
             if (value) verificationUrl.searchParams.set(key, value.slice(0, key === 'fullName' ? 160 : key === 'department' ? 120 : 40));

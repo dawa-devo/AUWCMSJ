@@ -1,36 +1,29 @@
 function safePhotoUrl(value) {
     const source = String(value || '').trim();
     if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(source)) return source;
-    try {
-        const url = new URL(source, window.location.origin);
-        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
-    } catch { return ''; }
+    try { const url = new URL(source, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 }
 
-function renderMemberDetails(member, isLive) {
+function renderMemberDetails(member, trust) {
     const heading = document.getElementById('verificationHeading');
     const message = document.getElementById('verificationMessage');
     const badge = document.getElementById('verificationMembershipBadge');
     const details = document.getElementById('verificationDetails');
-    const values = {
-        verificationName: member.fullName || member.name || '',
-        verificationStudentId: member.studentId || '',
-        verificationDepartment: member.department || '',
-        verificationYear: member.yearOfEntry || member.year || ''
-    };
-    const hasDetails = Object.values(values).some(Boolean) || Boolean(member.phone || member.status);
+    const values = { verificationName: member.fullName || member.name || '', verificationStudentId: member.studentId || '', verificationDepartment: member.department || '', verificationYear: member.yearOfEntry || member.year || '' };
+    const hasDetails = Object.values(values).some(Boolean) || Boolean(member.phone || member.status) || trust === 'invalid';
     if (!hasDetails) return false;
-    heading.textContent = 'Member of AUWCMSJ';
-    message.textContent = isLive ? 'Live membership record verified.' : 'Member details from the ID QR code.';
+    heading.textContent = trust === 'verified' ? 'Verified Member of AUWCMSJ' : trust === 'invalid' ? 'Invalid / Tampered QR Code' : 'Unverified Preview';
+    message.textContent = trust === 'verified' ? 'Cryptographic signature and live membership record verified.' : trust === 'invalid' ? 'The QR signature is invalid, expired, revoked, or its contents were changed.' : 'Details are a preview only. This QR code was not cryptographically verified.';
+    badge.textContent = heading.textContent;
     badge.hidden = false;
+    badge.classList.toggle('is-verified', trust === 'verified');
+    badge.classList.toggle('is-invalid', trust === 'invalid');
     Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value || '—'; });
     const status = document.getElementById('verificationStatus');
     status.textContent = member.status || 'Member of AUWCMSJ';
-    status.classList.remove('is-active');
     const phone = document.getElementById('verificationPhone');
     if (phone) phone.textContent = member.phone || '—';
-    const time = document.getElementById('verificationTime');
-    time.textContent = isLive && member.verifiedAt ? `Verified live at ${new Date(member.verifiedAt).toLocaleString()}` : '';
+    document.getElementById('verificationTime').textContent = trust === 'verified' && member.verifiedAt ? `Verified live at ${new Date(member.verifiedAt).toLocaleString()}` : '';
     const photo = document.getElementById('verificationPhoto');
     const photoUrl = safePhotoUrl(member.photoUrl);
     if (photoUrl) { photo.src = photoUrl; photo.style.display = 'block'; photo.onerror = () => { photo.style.display = 'none'; }; }
@@ -43,43 +36,26 @@ async function verifyMemberId() {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#\??/, ''));
     const getParam = (name) => params.get(name) || hashParams.get(name) || '';
     const studentId = (getParam('studentId') || getParam('id') || getParam('code')).trim();
-    const fallback = {
-        studentId,
-        fullName: getParam('fullName') || getParam('name'),
-        department: getParam('department'),
-        year: getParam('year'),
-        phone: getParam('phone'),
-        status: getParam('status') || 'Member of AUWCMSJ'
-    };
+    const fallback = { studentId, fullName: getParam('fullName') || getParam('name'), department: getParam('department'), year: getParam('year'), phone: getParam('phone'), status: getParam('status') };
     const heading = document.getElementById('verificationHeading');
     const message = document.getElementById('verificationMessage');
     const debug = document.getElementById('verificationDebug');
-    if (!studentId) {
-        if (!renderMemberDetails(fallback, false)) {
-            heading.textContent = 'ID not found';
-            message.textContent = 'No member ID or details were provided.';
-        }
-        debug.hidden = false;
-        debug.textContent = 'Requested ID: (missing) · HTTP 400';
-        return;
-    }
+    if (!studentId) { heading.textContent = 'ID not found'; message.textContent = 'No member ID or details were provided.'; return; }
+    const query = new URLSearchParams({ studentId });
+    if (getParam('payload')) query.set('payload', getParam('payload'));
+    if (getParam('sig')) query.set('sig', getParam('sig'));
     try {
-        const response = await fetch(`/api/public/verify-id?studentId=${encodeURIComponent(studentId)}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
+        const response = await fetch(`/api/public/verify-id?${query}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
         const result = await response.json().catch(() => ({}));
         debug.hidden = false;
         debug.textContent = `Requested ID: ${studentId} · HTTP ${response.status}`;
-        if (response.ok && renderMemberDetails(result, true)) return;
-        if (!renderMemberDetails(fallback, false)) {
-            heading.textContent = 'ID not found';
-            message.textContent = `No member details were available for ${studentId} (HTTP ${response.status}).`;
-        }
+        if (result.verified === true) { renderMemberDetails(result, 'verified'); return; }
+        if (['invalid_signature', 'expired', 'revoked'].includes(result.reason)) { renderMemberDetails(fallback, 'invalid'); return; }
+        renderMemberDetails(response.ok ? result : fallback, 'preview');
     } catch (error) {
         debug.hidden = false;
         debug.textContent = `Requested ID: ${studentId} · API unavailable`;
-        if (!renderMemberDetails(fallback, false)) {
-            heading.textContent = 'ID not found';
-            message.textContent = `No member details were available for ${studentId}. ${error.message || ''}`;
-        }
+        renderMemberDetails(fallback, 'preview');
     }
 }
 

@@ -192,7 +192,7 @@
         svg.innerHTML = `<rect width="${x + 8}" height="50" fill="#fff"/>${bars.join('')}`;
     }
 
-    function populateDialog(dialog, member) {
+    async function populateDialog(dialog, member) {
         const studentId = String(member.studentId || member.universityId || '').trim();
         const fullName = String(member.fullName || member.name || '').trim();
         const fields = {
@@ -247,6 +247,21 @@
             phone: String(member.phone || '').slice(0, 40),
             status: 'Member of AUWCMSJ'
         });
+        const qrToken = sessionStorage.getItem('token') || '';
+        if (qrToken) {
+            try {
+                const response = await fetch(`/api/id-qr-payload?studentId=${encodeURIComponent(studentId)}`, {
+                    cache: 'no-store', headers: { Authorization: `Bearer ${qrToken}` }
+                });
+                if (response.ok) {
+                    const signed = await response.json();
+                    qrParams.set('payload', signed.payload);
+                    qrParams.set('sig', signed.sig);
+                }
+            } catch (error) {
+                console.warn('Signed ID QR payload unavailable; showing an unverified preview QR.', error);
+            }
+        }
         qrImage.src = `/api/public/id-qr?${qrParams.toString()}`;
     }
 

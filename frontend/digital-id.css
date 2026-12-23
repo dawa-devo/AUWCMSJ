@@ -522,6 +522,9 @@
     background: #dcfce7;
 }
 
+.digital-id-verification-status.is-verified { color: #166534; background: #dcfce7; }
+.digital-id-verification-status.is-invalid { color: #991b1b; background: #fee2e2; }
+
 .digital-id-verification-photo {
     display: none;
     width: 84px;
