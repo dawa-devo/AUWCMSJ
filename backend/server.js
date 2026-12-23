@@ -313,10 +313,22 @@ const QR_SIGNING_SECRET = String(process.env.QR_SIGNING_SECRET || '').trim() || 
     console.warn('QR_SIGNING_SECRET is unset; using an unsafe development-only fallback. Configure it before production.');
     return process.env.NODE_ENV === 'production' ? crypto.randomBytes(32).toString('hex') : 'auw-cmsj-development-only-qr-signing-secret';
 })();
-function signQrPayload(payload) {
-    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const sig = crypto.createHmac('sha256', QR_SIGNING_SECRET).update(encoded).digest('base64url');
-    return { payload: encoded, sig };
+function createCompactQrSignature(studentId, expiresAt) {
+    const expires = Math.floor(new Date(expiresAt).getTime() / 1000).toString(36);
+    const signedBytes = crypto.createHmac('sha256', QR_SIGNING_SECRET).update(`${studentId}.${expires}`).digest('base64url');
+    return `${expires}.${signedBytes}`;
+}
+function verifyCompactQrSignature(studentId, sig) {
+    if (typeof sig !== 'string') return { valid: false };
+    const match = /^([0-9a-z]+)\.([A-Za-z0-9_-]{43})$/.exec(sig);
+    if (!match) return { valid: false };
+    const expires = Number.parseInt(match[1], 36);
+    if (!Number.isSafeInteger(expires)) return { valid: false };
+    const expected = crypto.createHmac('sha256', QR_SIGNING_SECRET).update(`${studentId}.${match[1]}`).digest();
+    let supplied;
+    try { supplied = Buffer.from(match[2], 'base64url'); } catch { return { valid: false }; }
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return { valid: false };
+    return { valid: true, expired: expires <= Math.floor(Date.now() / 1000) };
 }
 function verifyQrSignature(payload, sig) {
     if (typeof payload !== 'string' || typeof sig !== 'string') return false;
@@ -1175,8 +1187,8 @@ app.get('/api/id-qr-payload', authenticate, requireAdmin, async (req, res) => {
         const user = rows[0];
         if (!user) return res.status(404).json({ message: 'Member ID was not found.' });
         const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
-        const signed = signQrPayload({ studentId: user.studentId, expiresAt, cardVersion: 1 });
-        return res.json({ ...signed, expiresAt, cardVersion: 1 });
+        const sig = createCompactQrSignature(user.studentId, expiresAt);
+        return res.json({ sig, expiresAt, cardVersion: 1 });
     } catch (err) {
         console.error('Signed ID payload generation error:', err);
         return res.status(500).json({ message: 'A signed ID payload could not be generated.' });
@@ -1198,11 +1210,16 @@ const verifyPublicMemberId = async (req, res) => {
         try {
             const encoded = String(req.query.payload || '');
             const signature = String(req.query.sig || '');
-            if (!verifyQrSignature(encoded, signature)) return res.status(200).json({ verified: false, reason: 'invalid_signature' });
-            const signedPayload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-            if (!signedPayload || typeof signedPayload.studentId !== 'string') return res.json({ verified: false, reason: 'invalid_signature' });
-            if (String(signedPayload.studentId).trim() !== studentId) return res.json({ verified: false, reason: 'invalid_signature' });
-            if (!Number.isFinite(Date.parse(signedPayload.expiresAt)) || Date.parse(signedPayload.expiresAt) <= Date.now()) return res.json({ verified: false, reason: 'expired' });
+            if (encoded) {
+                if (!verifyQrSignature(encoded, signature)) return res.status(200).json({ verified: false, reason: 'invalid_signature' });
+                const signedPayload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+                if (!signedPayload || String(signedPayload.studentId || '').trim() !== studentId) return res.json({ verified: false, reason: 'invalid_signature' });
+                if (!Number.isFinite(Date.parse(signedPayload.expiresAt)) || Date.parse(signedPayload.expiresAt) <= Date.now()) return res.json({ verified: false, reason: 'expired' });
+            } else {
+                const signed = verifyCompactQrSignature(studentId, signature);
+                if (!signed.valid) return res.json({ verified: false, reason: 'invalid_signature' });
+                if (signed.expired) return res.json({ verified: false, reason: 'expired' });
+            }
         } catch { return res.json({ verified: false, reason: 'invalid_signature' }); }
     }
     if (!studentId || studentId.length > 80) {
@@ -1258,7 +1275,7 @@ app.get('/api/public/id-qr', publicVerificationLimiter, async (req, res) => {
             process.env.PUBLIC_SITE_URL || 'https://auwcmsj.com.et'
         );
         verificationUrl.searchParams.set('studentId', studentId);
-        for (const key of ['payload', 'sig']) {
+        for (const key of ['sig']) {
             const value = String(req.query[key] || '').trim();
             if (value) verificationUrl.searchParams.set(key, value);
         }

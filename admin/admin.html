@@ -19,8 +19,13 @@
     </script>
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/frontend/digital-id.css?v=20261223-qr-readability-1">
+    <link rel="stylesheet" href="/frontend/digital-id.css?v=20261223-qr-print-2">
     <style>
+        @media print {
+            @page { margin: 0; }
+            body.printing-digital-id > *:not(.digital-id-dialog) { display: none !important; }
+            body.printing-digital-id .digital-id-dialog-heading { display: none !important; }
+        }
         /* --- 1. MODERN DESIGN --- */
         * {
             margin: 0;
@@ -1971,7 +1976,7 @@
             </div>
         </div>
     </div>
-    <script src="/frontend/digital-id.js?v=20261223-qr-readability-1"></script>
+    <script src="/frontend/digital-id.js?v=20261223-qr-print-2"></script>
     <script>
         async function fetchWithApiFallback(path, options = {}) {
             const token = sessionStorage.getItem('token') || '';

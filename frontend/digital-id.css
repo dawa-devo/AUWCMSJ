@@ -604,6 +604,8 @@
         gap: 4mm;
     }
 
+    @page { margin: 0; }
+
     body.printing-digital-id .digital-id-card {
         display: flex !important;
         flex: 0 0 auto;
@@ -620,8 +622,8 @@
     body.printing-digital-id .digital-id-print-side-label {
         display: block;
         position: absolute;
-        top: 1mm;
-        left: 3mm;
+        top: 2.2mm;
+        left: 4mm;
         z-index: 2;
         color: #d8bd60;
         font: 6pt/1 Arial, sans-serif;
@@ -649,7 +651,10 @@
     body.printing-digital-id .digital-id-qr-label { font-size: 4.5pt; }
     body.printing-digital-id .digital-id-qr-area { padding: 1.5mm; background: #ffffff !important; }
     body.printing-digital-id .digital-id-qr-image { width: 20mm; height: 20mm; max-width: none; padding: 2mm; background: #ffffff !important; image-rendering: pixelated; }
-    body.printing-digital-id .digital-id-barcode { height: 11mm; }
+    body.printing-digital-id .digital-id-card-back { justify-content: space-between; gap: 1%; padding-top: 5mm !important; padding-bottom: 3mm !important; }
+    body.printing-digital-id .digital-id-barcode-wrap { flex: 0 0 auto; width: 82%; margin-bottom: 1mm; padding: 1mm 2mm; }
+    body.printing-digital-id .digital-id-barcode { height: 7mm; }
+    body.printing-digital-id .digital-id-barcode-text { margin-top: 1px; font-size: 6pt; }
 }
 
 /* Canonical redesigned card skin, after all legacy and responsive rules. */
@@ -701,14 +706,14 @@
     object-fit: contain;
 }
 .digital-id-card-university-fallback { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.digital-id-front-content { grid-template-columns: 20% minmax(0, 1fr) 19%; gap: 2.5%; }
+.digital-id-front-content { grid-template-columns: 20% minmax(0, 1fr) 25%; gap: 2.5%; }
 .digital-id-photo-frame { border: 2px solid #166534; border-radius: 10px; background: #eee9d8; }
 .digital-id-member-fields { gap: 6px; }
 .digital-id-field-label { color: #55705c; letter-spacing: .04em; }
 .digital-id-field-value, .digital-id-member-fields .digital-id-field:first-child .digital-id-field-value { color: #153b29; }
-.digital-id-qr-area { position: relative; padding: 8px; border: 1px solid #d9c77e; border-radius: 8px; color: #166534; background: #ffffff; }
+.digital-id-qr-area { position: relative; padding: 9px; border: 1px solid #d9c77e; border-radius: 8px; color: #166534; background: #ffffff; }
 .digital-id-qr-area::before { position: absolute; inset: 3px; border: 1px solid rgba(22,101,52,.25); border-radius: 5px; content: ""; pointer-events: none; }
-.digital-id-qr-image { width: 100%; max-width: 128px; padding: 8px; border-radius: 0; background: #ffffff; image-rendering: pixelated; }
+.digital-id-qr-image { width: 100%; max-width: 140px; padding: 8px; border-radius: 0; background: #ffffff; image-rendering: pixelated; image-rendering: crisp-edges; }
 .digital-id-card-back {
     color: #fff; border-color: #c5a64a; background-color: #146c3a;
     background-image: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 12px, rgba(255,255,255,.06) 13px 14px, transparent 15px 27px), linear-gradient(135deg,#146c3a,#0f5132);

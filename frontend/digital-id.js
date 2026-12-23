@@ -248,7 +248,6 @@
                 });
                 if (response.ok) {
                     const signed = await response.json();
-                    qrParams.set('payload', signed.payload);
                     qrParams.set('sig', signed.sig);
                 }
             } catch (error) {
@@ -298,10 +297,13 @@
         const dialog = document.getElementById(dialogId);
         if (!dialog?.open) return;
         dialog.dataset.printBothSides = 'true';
+        const originalTitle = document.title;
+        document.title = '';
         document.body.classList.add('printing-digital-id');
         window.addEventListener('afterprint', () => {
             document.body.classList.remove('printing-digital-id');
             delete dialog.dataset.printBothSides;
+            document.title = originalTitle;
         }, { once: true });
         window.print();
     }
