@@ -72,6 +72,7 @@ const lazyPrisma = new Proxy({}, {
 async function connectDatabase(req, res, next) {
     if (!process.env.DATABASE_URL) {
         console.error('MySQL connection error: DATABASE_URL is not configured.');
+        res.setHeader('X-AUWCMS-Error', 'DATABASE_UNAVAILABLE');
         return res.status(503).json({
             error: 'DATABASE_UNAVAILABLE',
             message: 'Database connection unavailable. Please try again.'
@@ -81,6 +82,7 @@ async function connectDatabase(req, res, next) {
     if (connectionCache.retryAfter > Date.now()) {
         const retryAfterSeconds = Math.ceil((connectionCache.retryAfter - Date.now()) / 1000);
         res.setHeader('Retry-After', String(retryAfterSeconds));
+        res.setHeader('X-AUWCMS-Error', 'DATABASE_UNAVAILABLE');
         return res.status(503).json({
             error: 'DATABASE_UNAVAILABLE',
             message: 'Database connection unavailable. Please try again.',
@@ -100,6 +102,7 @@ async function connectDatabase(req, res, next) {
         connectionCache.retryAfter = Date.now() + 1000;
         console.error('MySQL connection error:', err);
         res.setHeader('Retry-After', '2');
+        res.setHeader('X-AUWCMS-Error', 'DATABASE_UNAVAILABLE');
         return res.status(503).json({
             error: 'DATABASE_UNAVAILABLE',
             message: 'Database connection unavailable. Please try again.'

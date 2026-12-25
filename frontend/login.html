@@ -295,10 +295,13 @@
                 }
                 if (!res) throw lastFetchErr || new Error('Cannot reach API');
 
-                const data = await res.json().catch((error) => {
-                    if (error.name === 'AbortError') throw error;
-                    return {};
-                });
+                const responseText = await res.text();
+                let data = {};
+                try {
+                    data = responseText ? JSON.parse(responseText) : {};
+                } catch {
+                    data = { message: responseText };
+                }
                 clearTimeout(requestTimeoutId);
 
                 if (res.ok) {
@@ -334,10 +337,16 @@
                     }
                 } else {
                     // Backend 'message' deebisa yoo ta'e data.message fayyadami
+                    console.warn('Login request failed:', {
+                        status: res.status,
+                        errorCode: res.headers.get('X-AUWCMS-Error'),
+                        response: data
+                    });
                     noticeBox.style.display = "block";
-                    noticeBox.innerText = [429, 503].includes(res.status)
+                    const message = res.status === 429
                         ? loginTrafficMessage(res)
                         : data.message || data.error || "Login hin milkoofne!";
+                    noticeBox.innerText = `HTTP ${res.status}: ${message}`;
                 }
             } catch (error) {
                 console.error("Error:", error);

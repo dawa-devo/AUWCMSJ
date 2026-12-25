@@ -258,6 +258,7 @@ function createApiRateLimiter({ windowMs, max, message }) {
     return rateLimit({
         windowMs,
         max,
+        skip: (req) => req.method === 'OPTIONS',
         standardHeaders: true,
         legacyHeaders: false,
         handler(req, res) {
@@ -266,6 +267,7 @@ function createApiRateLimiter({ windowMs, max, message }) {
                 ? Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000))
                 : Math.max(1, Math.ceil(windowMs / 1000));
             res.setHeader('Retry-After', String(retryAfterSeconds));
+            res.setHeader('X-AUWCMS-Error', 'RATE_LIMITED');
             res.status(429).json({
                 error: 'RATE_LIMITED',
                 message,
@@ -277,19 +279,19 @@ function createApiRateLimiter({ windowMs, max, message }) {
 
 const loginLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 10,
+    max: 30,
     message: 'Too many login attempts. Please wait before trying again. / Yaalii seensaa baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
 });
 
 const registrationStartLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 180,
+    max: 300,
     message: 'Too many registration attempts. Please wait before trying again. / Yaaliin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
 });
 
 const registrationContinuationLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 360,
+    max: 600,
     message: 'Too many registration requests. Please wait before trying again. / Gaaffiin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
 });
 
@@ -2468,6 +2470,7 @@ app.use((err, req, res, next) => {
         : safeStatus === 400
             ? 'INVALID_REQUEST'
             : 'INTERNAL_SERVER_ERROR';
+    res.setHeader('X-AUWCMS-Error', error);
     res.status(safeStatus).json({
         error,
         message: safeStatus === 500 ? 'An unexpected server error occurred.' : err.message

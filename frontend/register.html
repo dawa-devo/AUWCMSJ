@@ -288,13 +288,6 @@
         let registrationRequestInProgress = false;
         let registrationAvailability = null;
 
-        function registrationRetryDelay(response, attempt) {
-            const retryAfter = Number(response?.headers?.get('Retry-After'));
-            return retryAfter > 0
-                ? Math.min(retryAfter * 1000, 2000)
-                : 350 * (attempt + 1);
-        }
-
         function registrationRateLimitMessage(response) {
             const retryAfter = Number(response.headers.get('Retry-After'));
             if (retryAfter > 0) {
@@ -312,11 +305,11 @@
                         cache: 'no-store',
                         signal: controller.signal
                     });
-                    if (![429, 503].includes(response.status) || attempt === 2) {
+                    if (response.status !== 503 || attempt === 2) {
                         return response;
                     }
                     if (response.body) await response.body.cancel().catch(() => {});
-                    await new Promise(resolve => setTimeout(resolve, registrationRetryDelay(response, attempt)));
+                    await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
                 } catch (err) {
                     if (attempt === 2 || (err.name !== 'AbortError' && !(err instanceof TypeError))) {
                         throw err;
@@ -339,10 +332,15 @@
                 const response = await fetchRegistrationStatus();
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok || typeof data.registrationOpen !== 'boolean') {
-                    const message = [429, 503].includes(response.status)
+                    console.warn('Registration status request failed:', {
+                        status: response.status,
+                        errorCode: response.headers.get('X-AUWCMS-Error'),
+                        response: data
+                    });
+                    const message = response.status === 429
                         ? registrationTrafficError
                         : data.message || 'Registration availability could not be checked.';
-                    throw new Error(message);
+                    throw new Error(`HTTP ${response.status}: ${message}`);
                 }
 
                 registrationAvailability = data.registrationOpen;
@@ -398,17 +396,25 @@
                     signal: controller.signal
                 });
 
-                const result = await response.json().catch((err) => {
-                    if (err.name === 'AbortError') throw err;
-                    return {};
-                });
+                const responseText = await response.text();
+                let result = {};
+                try {
+                    result = responseText ? JSON.parse(responseText) : {};
+                } catch {
+                    result = { message: responseText };
+                }
                 if (!response.ok) {
+                    console.warn('Registration request failed:', {
+                        status: response.status,
+                        errorCode: response.headers.get('X-AUWCMS-Error'),
+                        response: result
+                    });
                     const errorMessage = response.status === 429
                         ? registrationRateLimitMessage(response)
                         : response.status === 503
-                            ? registrationTrafficError
+                            ? result.message || registrationTrafficError
                             : result.message || `Registration failed (HTTP ${response.status}).`;
-                    throw new Error(errorMessage);
+                    throw new Error(`HTTP ${response.status}: ${errorMessage}`);
                 }
 
                 localStorage.setItem('tempStudentId', data.universityId);
