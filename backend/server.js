@@ -280,25 +280,26 @@ function createApiRateLimiter({ windowMs, max, message }) {
 const loginLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 30,
-    message: 'Too many login attempts. Please wait before trying again. / Yaalii seensaa baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
+    message: 'Too many sign-in attempts. Please wait before trying again.'
 });
 
 const registrationStartLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 300,
-    message: 'Too many registration attempts. Please wait before trying again. / Yaaliin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
+    // Leave room for a shared campus NAT while damping automated bursts.
+    max: 180,
+    message: 'Too many registration attempts. Please wait before trying again.'
 });
 
 const registrationContinuationLimiter = createApiRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 600,
-    message: 'Too many registration requests. Please wait before trying again. / Gaaffiin galmee baay\'ateera. Yeroo muraasa booda irra deebi\'aa yaalaa.'
+    message: 'Too many registration requests. Please wait before trying again.'
 });
 
 const registrationStatusLimiter = createApiRateLimiter({
     windowMs: 60 * 1000,
     max: 120,
-    message: 'Registration status is being requested too often. Please try again shortly. / Haalli galmee yeroo gabaabaa keessatti baay\'inaan gaafate. Maaloo xiqqoo eegaa.'
+    message: 'Registration status is being requested too often. Please try again shortly.'
 });
 
 const publicVerificationLimiter = createApiRateLimiter({
@@ -492,7 +493,7 @@ async function assertRegistrationToken(universityId, registrationToken) {
 
     const user = await User.findUnique({ where: { studentId } });
     if (!user) {
-        const error = new Error('Barataan ID kanaan galmaa\'e User collection keessa hin jiru.');
+        const error = new Error('No registration was found for this student ID. Please check the ID and try again.');
         error.status = 404;
         throw error;
     }
@@ -700,6 +701,7 @@ app.get('/api/resources', authenticate, requireActive, async (req, res) => {
 });
 
 app.post('/api/register-step1', registrationStartLimiter, async (req, res) => {
+    const startedAt = Date.now();
     try {
         const registrationSettings = await getRegistrationSettings();
         if (!registrationSettings.registrationOpen) {
@@ -721,7 +723,8 @@ app.post('/api/register-step1', registrationStartLimiter, async (req, res) => {
         }
 
         const registrationToken = createRawToken(24);
-        const placeholderPassword = await bcrypt.hash(createRawToken(16), 10);
+        // Pending accounts cannot authenticate; Step 2 replaces this random placeholder.
+        const placeholderPassword = createRawToken(32);
 
         await User.create({
             data: {
@@ -738,12 +741,18 @@ app.post('/api/register-step1', registrationStartLimiter, async (req, res) => {
                 registrationTokenExpires: new Date(Date.now() + REGISTRATION_TTL_MS)
             }
         });
-        res.status(200).json({ message: 'Step 1 saved!', registrationToken });
+        const durationMs = Date.now() - startedAt;
+        if (durationMs >= 1000) {
+            console.warn(`[REGISTER STEP1] Slow request durationMs=${durationMs}`);
+        }
+        return res.status(200).json({ message: 'Step 1 saved!', registrationToken });
     } catch (err) {
         if (err.code === 'P2002') {
             return res.status(409).json({ message: 'This university ID is already registered.' });
         }
-        res.status(500).json({ message: 'Registration could not be saved.' });
+        const durationMs = Date.now() - startedAt;
+        console.error(`[REGISTER STEP1] Failed durationMs=${durationMs} code=${err.code || 'unknown'}`);
+        return res.status(500).json({ message: 'Registration could not be saved. Please try again.' });
     }
 });
 
@@ -757,7 +766,7 @@ app.post('/api/register-step2', registrationContinuationLimiter, async (req, res
 
         const data = req.body || {};
         if (!data.universityId) {
-            return res.status(400).json({ error: 'ID barataa hin argamne. Step 1 irraa deebi\'ii yaali.' });
+            return res.status(400).json({ error: 'Student ID was not found. Please return to Step 1 and try again.' });
         }
 
         const registrationFields = ['eName', 'ePhone', 'eRel', 'fName', 'fPhone', 'fRel'];
@@ -864,7 +873,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
         if (user.status !== 'active') return res.status(403).json({ message: 'Wait for admin approval!' });
 
         const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) return res.status(400).json({ message: 'Password dogoggora!' });
+        if (!isMatch) return res.status(400).json({ message: 'Incorrect password. Please try again.' });
 
         const token = signUserToken(user);
         res.json({
@@ -2098,7 +2107,7 @@ async function deleteAdminStudentHandler(req, res) {
         const target = await User.findFirst({ where: { studentId: rawId } });
 
         if (!target) {
-            return res.status(404).json({ message: 'Barataan hin argamne' });
+            return res.status(404).json({ message: 'Student not found.' });
         }
         if (String(target.id) === String(req.user.id)) {
             return res.status(400).json({ message: 'You cannot delete your own account from this screen.' });
@@ -2108,9 +2117,9 @@ async function deleteAdminStudentHandler(req, res) {
         }
 
         await User.delete({ where: { id: target.id } });
-        res.json({ message: 'Barataa ID ' + target.studentId + ' qabu haqameera!' });
+        res.json({ message: 'Student ID ' + target.studentId + ' was deleted successfully.' });
     } catch (err) {
-        res.status(500).json({ message: 'Haqqii irratti rakkoon uumame' });
+        res.status(500).json({ message: 'The student could not be deleted.' });
     }
 }
 
@@ -2126,14 +2135,14 @@ async function approveStudentHandler(req, res) {
 
         const target = await User.findFirst({ where: { studentId } });
         if (!target) {
-            return res.status(404).json({ message: 'Barataan hin argamne' });
+            return res.status(404).json({ message: 'Student not found.' });
         }
         const updatedUser = await User.update({
             where: { id: target.id },
             data: { status: 'active', tokenVersion: { increment: 1 } }
         });
 
-        res.json({ message: "Barataan mirkanaa'eera!", user: sanitizeUser(updatedUser) });
+        res.json({ message: 'Student approved successfully.', user: sanitizeUser(updatedUser) });
     } catch (err) {
         res.status(500).json({ message: 'Error: ' + err.message });
     }
@@ -2151,7 +2160,7 @@ app.post('/api/admin/block', authenticate, requireAdmin, async (req, res) => {
 
         const target = await User.findUnique({ where: { studentId } });
         if (!target) {
-            return res.status(404).json({ message: 'Barataan hin argamne' });
+            return res.status(404).json({ message: 'Student not found.' });
         }
         if (String(target.id) === String(req.user.id)) {
             return res.status(400).json({ message: 'You cannot block your own account.' });
@@ -2198,7 +2207,7 @@ app.post('/api/admin/add-student', authenticate, requireAdmin, async (req, res) 
                 role
             }
         });
-        res.status(200).json({ message: "Barataan galmaa'eera" });
+        res.status(200).json({ message: 'Student registered successfully.' });
     } catch (err) {
         res.status(500).json({ error: 'Student could not be added.' });
     }
